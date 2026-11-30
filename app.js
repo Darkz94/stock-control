@@ -90,14 +90,14 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='34';
+const ASSET_VERSION='35';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
 function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||''))?String(value):'#2c8061'}
 function defaultImageShape(item){const size=String(item?.size||'').toLowerCase();if(/\bbottle\b/.test(size)){const ml=size.match(/(\d+(?:[.,]\d+)?)\s*ml\b/);return ml&&Number(ml[1].replace(',','.'))<=500?'bottle-500ml':'bottle-1l'}const kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
 function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
-function wrapCanvasText(ctx,text,maxWidth,maxLines){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width<=maxWidth){line=next;continue}if(line)lines.push(line);line=word;if(lines.length===maxLines-1)break}if(line&&lines.length<maxLines)lines.push(line);return lines.length?lines:['PRODUCT']}
+function wrapCanvasText(ctx,text,maxWidth){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(!line||ctx.measureText(next).width<=maxWidth){line=next;continue}lines.push(line);line=word}if(line)lines.push(line);return lines.length?lines:['PRODUCT']}
 const CUSTOM_IMAGE_TEMPLATES={
  'container-small':'custom-template-container-small.webp',
  'container-large':'custom-template-container-large.webp',
@@ -122,11 +122,15 @@ function renderCustomProductImage(item,config={}){
     for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const brightness=(.299*r+.587*g+.114*b)/160;pixels.data[i]=Math.min(255,Math.round(target[0]*brightness));pixels.data[i+1]=Math.min(255,Math.round(target[1]*brightness));pixels.data[i+2]=Math.min(255,Math.round(target[2]*brightness))}}
     ctx.putImageData(pixels,0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
-   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,size:12}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,size:12}:shape==='container-large'?{cx:.5,cy:.56,max:.58,size:20}:shape==='container-small'?{cx:.5,cy:.55,max:.58,size:19}:shape==='bucket-small'?{cx:.5,cy:.57,max:.54,size:19}:{cx:.5,cy:.58,max:.55,size:20};
-   ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${profile.size}px Inter,Arial,sans-serif`;
-   const maxWidth=drawW*profile.max,nameLines=wrapCanvasText(ctx,item.name,maxWidth,2),lineHeight=profile.size*1.2,totalHeight=nameLines.length*lineHeight+profile.size*1.35;let y=drawY+drawH*profile.cy-totalHeight/2+lineHeight/2;
-   for(const line of nameLines){ctx.fillText(line,drawX+drawW*profile.cx,y);y+=lineHeight}
-   ctx.font=`900 ${Math.round(profile.size*1.35)}px Inter,Arial,sans-serif`;ctx.fillText(imagePackText(item.size),drawX+drawW*profile.cx,y+profile.size*.2);
+   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:12,lines:3}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:12,lines:3}:shape==='container-large'?{cx:.5,cy:.56,max:.58,height:.36,size:20,lines:3}:shape==='container-small'?{cx:.5,cy:.55,max:.58,height:.36,size:19,lines:3}:shape==='bucket-small'?{cx:.5,cy:.57,max:.54,height:.27,size:19,lines:3}:{cx:.5,cy:.58,max:.55,height:.3,size:20,lines:3};
+   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size);let fontSize=profile.size,nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
+   for(;fontSize>=8;fontSize--){
+    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=wrapCanvasText(ctx,item.name,maxWidth);nameLineHeight=fontSize*1.15;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
+    const packFits=ctx.measureText(packText).width<=maxWidth;ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;const namesFit=nameLines.length<=profile.lines&&nameLines.every(line=>ctx.measureText(line).width<=maxWidth);totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&packFits&&totalHeight<=maxHeight)break;
+   }
+   ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;
+   let y=drawY+drawH*profile.cy-totalHeight/2+nameLineHeight/2;for(const line of nameLines){ctx.fillText(line,drawX+drawW*profile.cx,y);y+=nameLineHeight}
+   ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y+packLineHeight/2);
    resolve(canvas.toDataURL('image/webp',.9));
   };source.onerror=()=>reject(new Error('Could not load the product image template'));source.src=customTemplateSource(item,config);
  });
