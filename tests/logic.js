@@ -27,14 +27,17 @@ assert.equal((paletteMarkup.match(/data-image-colour=/g)||[]).length,evalCode('I
 assert.doesNotMatch(paletteMarkup,/type="color"|Customi[sz]ed/,'palette removes the custom colour picker');
 assert.equal(evalCode("paletteColourFor('#ff8000')"),'#f28c28','saved custom colours map to the closest preset when edited');
 const appSource=fs.readFileSync(require('path').join(__dirname,'../app.js'),'utf8');
-assert.equal((appSource.match(/id="product-image-font-size" type="range" min="12" max="45"/g)||[]).length,2,'new and existing products can set wording up to 45 px');
+assert.equal((appSource.match(/id="product-image-font-size" type="range" min="20" max="100"/g)||[]).length,2,'new and existing products can set wording from 20 to 100 px');
+assert.equal(evalCode("customImageProfile('bucket-small').lines"),3,'small bucket label has a compact safe text area');
+assert.match(appSource,/product-image-label-text/,'product image wording and line breaks are editable');
 const recoloured=evalCode(`recolourAccentPixels({data:new Uint8ClampedArray([0,168,158,255,170,50,40,255])},'#ff8000')`);
 assert.deepEqual(Array.from(recoloured.data),[255,128,0,255,170,50,40,255],'chosen accent must retain its hue and intensity');
 for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
- assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`customImageNameLines(null,'Selective herbicide',${JSON.stringify(shape)},120)`))),['SELECTIVE','HERBICIDE'],`${shape} must put each label word on its own line`);
+ assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`customImageNameLines(null,${JSON.stringify('Selective\nherbicide')},${JSON.stringify(shape)},120)`))),['SELECTIVE','HERBICIDE'],`${shape} must preserve manually selected line breaks`);
 }
-assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Two-stroke oil','bottle-500ml',120)"))),['TWO-STROKE','OIL']);
-assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Selective herbicide','container-small',120)"))),['SELECTIVE','HERBICIDE']);
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Pine gel','bucket-small',200)"))),['PINE GEL'],'Pine gel may stay on a single line');
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`customImageNameLines(null,${JSON.stringify('Two-stroke\noil')},'bottle-500ml',120)`))),['TWO-STROKE','OIL']);
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`customImageNameLines(null,${JSON.stringify('Selective herbicide')},'container-small',120)`))),['SELECTIVE HERBICIDE']);
 assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`parseWhatsApp('2 x Pine gel 5 L\\n1 x Two-stroke oil 500 ml\\n3 x Black bags').lines`))),[
  {productId:'pine-gel-5l',quantity:2},{productId:'two-stroke-500ml',quantity:1},{productId:'black-bags',quantity:3}]);
 assert.equal(evalCode("parseWhatsApp('Please send the equipment').unmatched.length"),1);
@@ -94,11 +97,16 @@ const renderedRects=[];
  ctx.document.createElement=tag=>tag==='canvas'?{getContext:()=>drawingContext,toDataURL:()=>"data:image/webp;base64,dGVzdA=="}:el(tag);
  for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
   renderedText.length=0;renderedRects.length=0;
-  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L bucket'},{shape:${JSON.stringify(shape)},colour:'#087b77',fontSize:28})`);
+  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L bucket'},{shape:${JSON.stringify(shape)},colour:'#087b77',fontSize:28,labelText:'Selective\\nherbicide'})`);
   assert.deepEqual(renderedText.slice(0,2).map(line=>line.text),['SELECTIVE','HERBICIDE'],`${shape} renderer must draw label words on separate lines`);
   assert.equal(renderedText[2].text,'1 L');
   if(shape.startsWith('bucket')){const label=renderedRects.at(-1),pack=renderedText[2];assert.ok(pack.y>=label.y&&pack.y<=label.y+label.height,`${shape} litre text stays within the label`);assert.ok(label.y+label.height<270,`${shape} label text stays above the bucket handle`)}
  }
+ renderedText.length=0;renderedRects.length=0;
+ await evalCode("renderCustomProductImage({id:'pine-gel-5l',name:'Pine gel',size:'5 L bucket'},{shape:'bucket-small',colour:'#328448',fontSize:24,labelText:'Pine gel'})");
+ assert.equal(renderedText[0].text,'PINE GEL','Pine gel wording remains on one line when requested');
+ assert.equal(renderedText[1].text,'5 L','litre size remains on its own full line');
+ assert.match(renderedText[0].font,/24px/,'the renderer does not shrink a readable one-line label unnecessarily');
  renderedText.length=0;
  await evalCode("renderCustomProductImage({id:'bleach-5l',name:'Bleach',size:'20 L container'},{shape:'container-large',colour:'#ff8000',fontSize:45})");
  assert.match(renderedText[0].font,/45px/,'chosen 45 px label size is applied when the wording fits');
