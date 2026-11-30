@@ -4,8 +4,8 @@
 
 /* Keep the dashboard actions compact on phone screens. */
 .dashboard-quick-actions .quick-actions{margin-top:10px}
-.dashboard-quick-actions .quick-action{min-height:84px;padding:11px 13px}
-.dashboard-quick-actions .quick-action span{font-size:19px;margin-bottom:5px}
+.dashboard-quick-actions .quick-action{min-height:58px;padding:9px 12px;display:flex;align-items:center;gap:9px}
+.dashboard-quick-actions .quick-action span{display:inline-block;font-size:19px;margin:0;line-height:1}
 
 /* Keep the in-modal product picker anchored to its ticket/stock dialog. */
 .modal{position:relative}
