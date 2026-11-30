@@ -87,11 +87,14 @@ function product(id){
  return {...item,name:edit.name||item.name,size:edit.size||item.size,group:edit.group||item.group,unit:edit.unit||item.unit,photo:edit.photo,nicknames:Array.isArray(edit.nicknames)?edit.nicknames:[]};
 }
 const catalogue=()=>PRODUCTS.map(item=>product(item.id));
+// Bump this whenever catalogue artwork changes so an installed app cannot
+// keep displaying an older, partially-cleaned image from its service worker.
+const ASSET_VERSION='27';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 const img=id=>{
  const item=product(id);
- return /^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(item.photo||'')?item.photo:'./assets/'+item.img+(REFRESHED_PHOTOS.has(id)?'?v=9':COLOURED_PHOTOS.has(id)?'?v=8':'');
+ return /^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(item.photo||'')?item.photo:'./assets/'+item.img+'?v='+ASSET_VERSION;
 };
 const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 const dateFmt=iso=>new Date(iso).toLocaleString('en-ZA',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
