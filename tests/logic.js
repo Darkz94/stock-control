@@ -19,6 +19,13 @@ assert.equal(evalCode("displayPackSize('500 ml bottle')"),'500 ml');
 assert.equal(evalCode("displayPackSize('Pack')"),'Pack');
 assert.equal(evalCode("formatLabel(product('bleach-20l'))"),'Bleach — 20 L');
 assert.match(evalCode("productCard(product('bleach-20l'))"),/class="product-variant colour-coded-size">20 L</);
+assert.ok(evalCode('IMAGE_COLOUR_PALETTE.length')>=25,'colour picker should have a varied preset palette');
+assert.ok(evalCode('Object.values(PRODUCT_COLOURS).every(colour=>IMAGE_COLOUR_PALETTE.some(option=>option.value===colour))'),'all existing catalogue image colours remain available');
+const paletteMarkup=evalCode("imageColourPalette('#cf591e')");
+assert.match(paletteMarkup,/Selected: Bleach orange/);
+assert.equal((paletteMarkup.match(/data-image-colour=/g)||[]).length,evalCode('IMAGE_COLOUR_PALETTE.length'));
+assert.doesNotMatch(paletteMarkup,/type="color"|Customi[sz]ed/,'palette removes the custom colour picker');
+assert.equal(evalCode("paletteColourFor('#ff8000')"),'#f28c28','saved custom colours map to the closest preset when edited');
 const recoloured=evalCode(`recolourAccentPixels({data:new Uint8ClampedArray([0,168,158,255,170,50,40,255])},'#ff8000')`);
 assert.deepEqual(Array.from(recoloured.data),[255,128,0,255,170,50,40,255],'chosen accent must retain its hue and intensity');
 for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){

@@ -58,6 +58,48 @@ const PRODUCT_COLOURS = {
   'hth-clear4weeks-12kg': '#303692',
   'black-sanitiser': '#30383f'
 };
+const IMAGE_COLOUR_PALETTE=[
+ {name:'Stock green',value:'#2c8061'},
+ {name:'Pine green',value:'#328448'},
+ {name:'Forest green',value:'#246b3b'},
+ {name:'Leaf green',value:'#336522'},
+ {name:'Olive',value:'#779238'},
+ {name:'Mint',value:'#66a88a'},
+ {name:'Teal',value:'#087b77'},
+ {name:'Petrol blue',value:'#14637c'},
+ {name:'Turquoise',value:'#19a89e'},
+ {name:'Sky blue',value:'#3187c9'},
+ {name:'Deep blue',value:'#194d9e'},
+ {name:'Indigo',value:'#333e79'},
+ {name:'Navy',value:'#303692'},
+ {name:'Slate blue',value:'#59647a'},
+ {name:'Violet',value:'#7437aa'},
+ {name:'Purple',value:'#733389'},
+ {name:'Lavender',value:'#9c73c7'},
+ {name:'Berry',value:'#b93470'},
+ {name:'Rose',value:'#d86e92'},
+ {name:'Burgundy',value:'#79243b'},
+ {name:'Red',value:'#c73535'},
+ {name:'Coral',value:'#df6b4c'},
+ {name:'Bleach orange',value:'#cf591e'},
+ {name:'Bright orange',value:'#f28c28'},
+ {name:'Amber',value:'#bd8300'},
+ {name:'Golden yellow',value:'#e0ae19'},
+ {name:'Charcoal',value:'#30383f'},
+ {name:'Graphite',value:'#454b55'},
+ {name:'Brown',value:'#8b5a3c'}
+];
+function paletteColourFor(value){
+ const exact=IMAGE_COLOUR_PALETTE.find(item=>item.value.toLowerCase()===String(value||'').toLowerCase());
+ if(exact)return exact.value;
+ const rgb=validImageColour(value||'#2c8061').slice(1).match(/../g).map(v=>parseInt(v,16));
+ return IMAGE_COLOUR_PALETTE.reduce((best,item)=>{const next=item.value.slice(1).match(/../g).map(v=>parseInt(v,16)),distance=rgb.reduce((sum,channel,index)=>sum+(channel-next[index])**2,0);return distance<best.distance?{value:item.value,distance}:best},{value:IMAGE_COLOUR_PALETTE[0].value,distance:Infinity}).value;
+}
+function imageColourPalette(value){
+ const selected=paletteColourFor(value);
+ const selectedName=IMAGE_COLOUR_PALETTE.find(item=>item.value===selected)?.name||'Stock green';
+ return `<input id="product-image-colour" type="hidden" value="${selected}"><div class="image-colour-palette" role="radiogroup" aria-label="Accent colour">${IMAGE_COLOUR_PALETTE.map(item=>`<button type="button" class="image-colour-swatch ${item.value===selected?'selected':''}" role="radio" aria-checked="${item.value===selected}" aria-label="${esc(item.name)}" title="${esc(item.name)}" data-image-colour="${item.value}" data-image-colour-name="${esc(item.name)}" style="--swatch-colour:${item.value}"><span aria-hidden="true">${item.value===selected?'✓':''}</span></button>`).join('')}</div><small id="product-image-colour-name" class="image-colour-selected" aria-live="polite">Selected: ${esc(selectedName)}</small>`;
+}
 function productColour(id) {
   return PRODUCT_COLOURS[id?.replace(/-\d+(?:ml|l)$/, '')];
 }
@@ -90,7 +132,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='43';
+const ASSET_VERSION='44';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -266,7 +308,7 @@ function editProduct(id){
   <p class="small-muted">When enabled, the image is generated from the product name and pack size below. Changing 1 L to 5 L, for example, updates the label automatically. This applies to containers, buckets and bottles.</p>
   <div class="form-grid image-customizer-fields">
    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
-   <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
+   <div class="field image-colour-field"><span class="field-label">Accent colour</span>${imageColourPalette(custom.colour||productColour(item.id)||'#2c8061')}</div>
    <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">${Number(custom.fontSize)||customImageProfile(imageShape).size} px</output></label><input id="product-image-font-size" type="range" min="12" max="32" step="1" value="${Number(custom.fontSize)||customImageProfile(imageShape).size}"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
   </div>
   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
@@ -326,7 +368,7 @@ function addProduct(){
    <p class="small-muted">Choose the wording, shape, size style and accent colour. You can replace it with a photo later from Edit product.</p>
    <div class="form-grid image-customizer-fields">
     <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option><option value="bottle-1l">1 L bottle</option><option value="bottle-500ml">500 ml bottle</option></select></div>
-    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="#2c8061"></div>
+    <div class="field image-colour-field"><span class="field-label">Accent colour</span>${imageColourPalette('#2c8061')}</div>
     <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">20 px</output></label><input id="product-image-font-size" type="range" min="12" max="32" step="1" value="20"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
    </div>
    <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
@@ -754,6 +796,14 @@ function exportData(type){if(type==='backup')downloadText('stock-control-backup-
  if(type==='history')csvExport('stock-movements.csv',['Date','Product','Pack size','Movement','Kind','Reason','Ticket'],data.movements.map(m=>[m.at,product(m.productId)?.name,displayPackSize(product(m.productId)?.size),m.change,m.kind,m.reason,m.ticketId]));notify('Export downloaded.');}
 function printTicket(id){const t=data.tickets.find(x=>x.id===id);if(!t)return;const popup=window.open('','_blank');if(!popup){notify('Allow popups to print the ticket.',true);return}popup.document.write(`<!doctype html><html><head><title>${esc(t.id)}</title><style>body{font:15px Arial;padding:30px;color:#163b30}li{margin:9px 0}</style></head><body><h1>${esc(data.settings.company)}</h1><h2>Order ticket ${esc(t.id)}</h2><p>Manager: ${esc(t.manager)}<br/>Site: ${esc(t.site)}<br/>Date: ${esc(dateFmt(t.createdAt))}<br/>Status: ${esc(STATUSES[t.status])}</p><h3>Products</h3><ul>${t.lines.map(l=>`<li>${l.quantity} × ${esc(formatLabel(product(l.productId)))}</li>`).join('')}</ul><p>${esc(t.notes)}</p><p>Prepared by: _____________________ &nbsp; Collected by: _____________________</p></body></html>`);popup.document.close();popup.focus();popup.print();}
 // Event delegation handles all dynamically rendered views and modal controls.
+document.addEventListener('click',e=>{
+ const swatch=e.target.closest('[data-image-colour]');if(!swatch)return;
+ const form=swatch.closest('#product-form,#new-product-form'),input=form?.querySelector('#product-image-colour');if(!form||!input)return;
+ input.value=swatch.dataset.imageColour;
+ form.querySelectorAll('[data-image-colour]').forEach(option=>{const selected=option===swatch;option.classList.toggle('selected',selected);option.setAttribute('aria-checked',String(selected));option.querySelector('span').textContent=selected?'✓':'';});
+ const selectedName=form.querySelector('#product-image-colour-name');if(selectedName)selectedName.textContent='Selected: '+swatch.dataset.imageColourName;
+ updateCustomImagePreview(form);
+});
 document.addEventListener('click',e=>{
  const view=e.target.closest('[data-view]');if(view){navigate(view.dataset.view);return}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
