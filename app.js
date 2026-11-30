@@ -90,21 +90,23 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='33';
+const ASSET_VERSION='34';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
-function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket)\b/i.test(item.size||'')}
+function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
 function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||''))?String(value):'#2c8061'}
-function defaultImageShape(item){const size=String(item?.size||'').toLowerCase(),kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
+function defaultImageShape(item){const size=String(item?.size||'').toLowerCase();if(/\bbottle\b/.test(size)){const ml=size.match(/(\d+(?:[.,]\d+)?)\s*ml\b/);return ml&&Number(ml[1].replace(',','.'))<=500?'bottle-500ml':'bottle-1l'}const kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
 function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
 function wrapCanvasText(ctx,text,maxWidth,maxLines){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width<=maxWidth){line=next;continue}if(line)lines.push(line);line=word;if(lines.length===maxLines-1)break}if(line&&lines.length<maxLines)lines.push(line);return lines.length?lines:['PRODUCT']}
 const CUSTOM_IMAGE_TEMPLATES={
  'container-small':'custom-template-container-small.webp',
  'container-large':'custom-template-container-large.webp',
  'bucket-small':'custom-template-bucket-small.webp',
- 'bucket-large':'custom-template-bucket-large.webp'
+ 'bucket-large':'custom-template-bucket-large.webp',
+ 'bottle-1l':'custom-template-bottle-1l.webp',
+ 'bottle-500ml':'custom-template-bottle-500ml.webp'
 };
-function normalisedImageShape(item,raw){const value=String(raw||defaultImageShape(item));return value==='bucket'?'bucket-large':value==='container'?'container-large':CUSTOM_IMAGE_TEMPLATES[value]?value:defaultImageShape(item)}
+function normalisedImageShape(item,raw){const value=String(raw||defaultImageShape(item));return value==='bucket'?'bucket-large':value==='container'?'container-large':value==='bottle'?'bottle-1l':CUSTOM_IMAGE_TEMPLATES[value]?value:defaultImageShape(item)}
 function customTemplateSource(item,config={}){return './assets/'+CUSTOM_IMAGE_TEMPLATES[normalisedImageShape(item,config.shape)]+'?v='+ASSET_VERSION}
 function renderCustomProductImage(item,config={}){
  if(typeof document==='undefined'||!document.createElement||typeof Image==='undefined')return Promise.resolve('');
@@ -120,7 +122,7 @@ function renderCustomProductImage(item,config={}){
     for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const brightness=(.299*r+.587*g+.114*b)/160;pixels.data[i]=Math.min(255,Math.round(target[0]*brightness));pixels.data[i+1]=Math.min(255,Math.round(target[1]*brightness));pixels.data[i+2]=Math.min(255,Math.round(target[2]*brightness))}}
     ctx.putImageData(pixels,0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
-   const profile=shape==='container-large'?{cx:.5,cy:.56,max:.58,size:20}:shape==='container-small'?{cx:.5,cy:.55,max:.58,size:19}:shape==='bucket-small'?{cx:.5,cy:.57,max:.54,size:19}:{cx:.5,cy:.58,max:.55,size:20};
+   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,size:12}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,size:12}:shape==='container-large'?{cx:.5,cy:.56,max:.58,size:20}:shape==='container-small'?{cx:.5,cy:.55,max:.58,size:19}:shape==='bucket-small'?{cx:.5,cy:.57,max:.54,size:19}:{cx:.5,cy:.58,max:.55,size:20};
    ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${profile.size}px Inter,Arial,sans-serif`;
    const maxWidth=drawW*profile.max,nameLines=wrapCanvasText(ctx,item.name,maxWidth,2),lineHeight=profile.size*1.2,totalHeight=nameLines.length*lineHeight+profile.size*1.35;let y=drawY+drawH*profile.cy-totalHeight/2+lineHeight/2;
    for(const line of nameLines){ctx.fillText(line,drawX+drawW*profile.cx,y);y+=lineHeight}
@@ -247,12 +249,12 @@ function editProduct(id){
  const item=product(id);
  if(accessRole!=='owner'||!item)return;
  const custom=item.imageCustomization||{};
- const imageShape=custom.shape==='bucket'?'bucket-large':custom.shape==='container'?'container-large':custom.shape||defaultImageShape(item);
+ const imageShape=normalisedImageShape(item,custom.shape);
  const customImageSection=canCustomizeProductImage(item)?`<fieldset class="image-customizer"><legend>Catalogue image</legend>
   <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" ${item.imageCustomization?'checked':''}> Customize the product image label</label>
   <p class="small-muted">When enabled, the image is generated from the product name and pack size below. Changing 1 L to 5 L, for example, updates the label automatically. This applies only to containers and buckets.</p>
   <div class="form-grid image-customizer-fields">
-   <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'||imageShape==='bucket'?'selected':''}>Large bucket</option></select></div>
+   <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
   </div>
   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
@@ -307,7 +309,7 @@ function addProduct(){
    <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" checked> Create a catalogue image from these details</label>
    <p class="small-muted">Choose the wording, shape, size style and accent colour. You can replace it with a photo later from Edit product.</p>
    <div class="form-grid image-customizer-fields">
-    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option></select></div>
+    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option><option value="bottle-1l">1 L bottle</option><option value="bottle-500ml">500 ml bottle</option></select></div>
     <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="#2c8061"></div>
    </div>
    <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
@@ -333,7 +335,7 @@ async function saveNewProduct(form){
  const nicknames=new Map();
  for(const line of field('nicknames').value.split('\n')){const nickname=line.trim(),key=normaliseOrderText(nickname);if(nickname&&!/[a-z]/.test(key)){notify('Each nickname needs at least one letter.',true);return}if(key&&!nicknames.has(key))nicknames.set(key,nickname)}
  const id=newProductId(name,size),file=field('photo').files[0],customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
- const imageCustomization=customEnabled?{shape:/^(?:bucket|container)-(?:small|large)$/.test(form.querySelector('#product-image-shape')?.value||'')?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value)}:null;
+ const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value)}:null;
  let photo='';form.inert=true;
  try{
   if(imageCustomization)photo=await renderCustomProductImage({id,name,size},imageCustomization);
@@ -383,7 +385,7 @@ async function saveProduct(form){
  const isCustomProduct=!PRODUCTS.some(entry=>entry.id===item.id);
  const customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
  const customColour=validImageColour(form.querySelector('#product-image-colour')?.value||productColour(item.id)||'#2c8061');
-  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:/^(?:bucket|container)-(?:small|large)$/.test(form.querySelector('#product-image-shape')?.value||'')?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour}:null;
+  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour}:null;
  let photo=form.querySelector('#product-reset-photo')?.checked?'':item.photo||'';
  form.inert=true;
  try{
