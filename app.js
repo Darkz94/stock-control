@@ -273,7 +273,8 @@ function pickerContent(p,conversion=false){
 }
 function productPicker(selected,target,conversion=false){
  const chosen=product(selected)||PRODUCTS[0];
- return `<input type="hidden" id="${esc(target)}" class="product-picker-value${conversion?' conversion-source':''}" value="${esc(chosen.id)}" />
+ const orderClass=target.startsWith('order-product-')?' order-product':'';
+ return `<input type="hidden" id="${esc(target)}" class="product-picker-value${orderClass}${conversion?' conversion-source':''}" value="${esc(chosen.id)}" />
  <button type="button" class="product-picker-trigger" data-action="open-product-picker" data-target="${esc(target)}" data-conversion="${conversion?'true':'false'}" aria-haspopup="dialog" aria-label="Choose product">${pickerContent(chosen,conversion)}<span class="product-picker-chevron" aria-hidden="true">⌄</span></button>`;
 }
 function productPickerItems(target,search='',category='All products',conversion=false){

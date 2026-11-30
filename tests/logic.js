@@ -95,6 +95,7 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
  assert.equal(evalCode('data.tickets.length'),ticketCount);
  console.log('PASS: screenshot autofills the draft without saving a ticket');
  assert.match(evalCode("productPicker('pine-gel-5l','stock-product')"),/product-picker-trigger/);
+ assert.match(evalCode("productPicker('pine-gel-5l','order-product-0')"),/class="product-picker-value order-product"/);
  assert.match(evalCode("productPickerItems('stock-product','pine 5 l','All products',false)"),/pine-gel-5l/);
  assert.match(evalCode("productPickerItems('transfer-type','','All products',true)"),/two-stroke-20l/);
  console.log('PASS: product picker renders searchable products and conversion sources');
