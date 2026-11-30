@@ -90,7 +90,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='36';
+const ASSET_VERSION='38';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -122,13 +122,13 @@ function renderCustomProductImage(item,config={}){
     for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const brightness=(.299*r+.587*g+.114*b)/160;pixels.data[i]=Math.min(255,Math.round(target[0]*brightness));pixels.data[i+1]=Math.min(255,Math.round(target[1]*brightness));pixels.data[i+2]=Math.min(255,Math.round(target[2]*brightness))}}
     ctx.putImageData(pixels,0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
-   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:12,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:12,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4};
-   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size);let fontSize=profile.size,nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
-   for(;fontSize>=8;fontSize--){
-    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=wrapCanvasText(ctx,item.name,maxWidth);nameLineHeight=fontSize*1.15;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
-    const packFits=ctx.measureText(packText).width<=maxWidth;ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;const namesFit=nameLines.length<=profile.lines&&nameLines.every(line=>ctx.measureText(line).width<=maxWidth);totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&packFits&&totalHeight<=maxHeight)break;
+   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4};
+   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),bottleWords=shape.startsWith('bottle')?String(item.name||'PRODUCT').toUpperCase().split(/\s+/).filter(Boolean):null;let fontSize=profile.size,nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
+   for(;fontSize>=12;fontSize--){
+    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=bottleWords||wrapCanvasText(ctx,item.name,maxWidth);nameLineHeight=fontSize*1.15;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
+    const namesFit=nameLines.length<=profile.lines;totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&totalHeight<=maxHeight)break;
    }
-   if(fontSize<8)fontSize=8;
+   if(fontSize<12)fontSize=12;
    const labelX=drawX+drawW*(profile.cx-profile.max/2),labelY=drawY+drawH*(profile.cy-profile.height/2),labelWidth=drawW*profile.max,labelHeight=drawH*profile.height;
    ctx.save();ctx.beginPath();ctx.rect(labelX,labelY,labelWidth,labelHeight);ctx.clip();
    ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;
@@ -259,7 +259,7 @@ function editProduct(id){
  const imageShape=normalisedImageShape(item,custom.shape);
  const customImageSection=canCustomizeProductImage(item)?`<fieldset class="image-customizer"><legend>Catalogue image</legend>
   <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" ${item.imageCustomization?'checked':''}> Customize the product image label</label>
-  <p class="small-muted">When enabled, the image is generated from the product name and pack size below. Changing 1 L to 5 L, for example, updates the label automatically. This applies only to containers and buckets.</p>
+  <p class="small-muted">When enabled, the image is generated from the product name and pack size below. Changing 1 L to 5 L, for example, updates the label automatically. This applies to containers, buckets and bottles.</p>
   <div class="form-grid image-customizer-fields">
    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
