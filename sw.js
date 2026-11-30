@@ -1,5 +1,5 @@
-const CACHE='stock-control-v18-product-picker';
-const FILES=['./','./index.html','./styles.css?v=18','./app.js?v=18','./cloud.js?v=18','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png',
+const CACHE='stock-control-v19-dashboard-actions';
+const FILES=['./','./index.html','./styles.css?v=19','./app.js?v=19','./cloud.js?v=19','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png',
 './assets/two-stroke-500ml.webp','./assets/petromark-two-stroke-20l.webp','./assets/nylon-line.webp','./assets/nylon-line-5m.webp','./assets/toilet-roll-single.webp',
 './assets/pine-gel-5l.webp','./assets/pine-gel-20l.webp','./assets/non-selective-20l.webp?v=8',
 './assets/non-selective-1l.webp?v=8','./assets/selective-20l.webp?v=8','./assets/selective-5l.webp?v=8',

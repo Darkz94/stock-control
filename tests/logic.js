@@ -99,5 +99,9 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
  assert.match(evalCode("productPickerItems('stock-product','pine 5 l','All products',false)"),/pine-gel-5l/);
  assert.match(evalCode("productPickerItems('transfer-type','','All products',true)"),/two-stroke-20l/);
  console.log('PASS: product picker renders searchable products and conversion sources');
+ const dashboardHtml=evalCode('dashboard()');
+ assert.match(dashboardHtml,/class="actions"><\/div><\/div><section class="panel dashboard-quick-actions"/);
+ assert.ok(dashboardHtml.indexOf('dashboard-quick-actions')<dashboardHtml.indexOf('stats-grid'));
+ console.log('PASS: dashboard quick actions are placed above the overview stats');
 
 })().catch(error=>{console.error(error);process.exitCode=1});
