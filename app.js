@@ -89,7 +89,7 @@ function product(id){
 const catalogue=()=>PRODUCTS.map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='28';
+const ASSET_VERSION='29';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 const img=id=>{
@@ -169,7 +169,7 @@ function inventory(){
  `<div class="toolbar"><div class="searchbox"><span>⌕</span><input id="inventory-search" placeholder="Search products or pack sizes..." autocomplete="off" value="${esc(ui.search)}" aria-label="Search inventory" /></div><span class="subtitle">${filtered.length} products</span></div>
  <div class="filters">${categories.map(c=>`<button class="filter ${ui.category===c?'active':''}" data-action="category" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="product-grid" id="product-grid">${filtered.map(productCard).join('')}</div>${filtered.length?'':'<div class="empty-state">No products match this search.</div>'}`;
 }
-function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-image"><span class="category-tag">${esc(p.group)}</span><img src="${esc(img(p.id))}" alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(p.size)}</div><div class="product-footer"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${n}<small>${esc(p.unit)}</small></div><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button></div>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></article>`}
+function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}" alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(p.size)}</div><div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${n}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
 function orders(){
  const tks=ui.ticketFilter==='All'?data.tickets:data.tickets.filter(t=>t.status===ui.ticketFilter);
  return title('MANAGER REQUESTS','Order tickets','Paste a normal WhatsApp message and a ticket is created immediately.',btn('＋ Manual order','new-order'))+

@@ -69,3 +69,19 @@
 .product-picker-empty{text-align:center;color:var(--muted);padding:35px 15px;font-size:13px}
 .order-product-field{min-width:0}
 @media(max-width:480px){.line-entry .order-product-field{grid-column:1 / -1}.product-picker-shade{padding:0}.product-picker-panel{border-radius:0;max-height:none;padding:16px}.product-picker-item{min-height:68px}.product-picker-trigger{min-height:58px}}
+
+/* Catalogue card spacing: keep the category label above the artwork and keep
+   the two product actions together beneath the stock balance. */
+.product-category{min-height:34px;padding:10px 12px 0;display:flex;align-items:flex-start}
+.product-category .category-tag{position:static;display:inline-block}
+.product-image{flex-shrink:0}
+.product-footer{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.stock-row{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.product-actions{display:flex;align-items:stretch;gap:7px;width:100%}
+.product-actions .btn{flex:1;min-width:0;white-space:nowrap}
+.product-edit{align-self:stretch;margin-top:0}
+@media(max-width:620px){
+  .product-category{min-height:29px;padding:7px 7px 0}
+  .product-actions{gap:5px}
+  .product-actions .btn{padding:7px 6px;font-size:9px}
+}
