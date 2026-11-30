@@ -132,7 +132,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='44';
+const ASSET_VERSION='45';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -140,7 +140,7 @@ function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||'')
 function defaultImageShape(item){const size=String(item?.size||'').toLowerCase();if(/\bbottle\b/.test(size)){const ml=size.match(/(\d+(?:[.,]\d+)?)\s*ml\b/);return ml&&Number(ml[1].replace(',','.'))<=500?'bottle-500ml':'bottle-1l'}const kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
 function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
 function displayPackSize(size){return String(size||'').replace(/\b(?:plastic\s+)?(?:container|bucket|bottle)\b/ig,'').replace(/\s{2,}/g,' ').replace(/\s+([,;])/g,'$1').replace(/^[\s,;–—-]+|[\s,;–—-]+$/g,'').trim()}
-function customImageProfile(shape){return shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4}}
+function customImageProfile(shape){return shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.525,max:.5,height:.22,size:19,lines:4}:shape==='bucket-large'?{cx:.5,cy:.52,max:.5,height:.24,size:20,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4}}
 function recolourAccentPixels(pixels,colour){const target=validImageColour(colour).slice(1).match(/../g).map(v=>parseInt(v,16));for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const sourceLuma=.299*r+.587*g+.114*b,shade=Math.min(1,sourceLuma/116);pixels.data[i]=Math.round(target[0]*shade);pixels.data[i+1]=Math.round(target[1]*shade);pixels.data[i+2]=Math.round(target[2]*shade)}}return pixels}
 function wrapCanvasText(ctx,text,maxWidth){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(!line||ctx.measureText(next).width<=maxWidth){line=next;continue}lines.push(line);line=word}if(line)lines.push(line);return lines.length?lines:['PRODUCT']}
 function customImageNameLines(ctx,name,shape,maxWidth){const words=String(name||'PRODUCT').normalize('NFKC').trim().split(/[\s\u200b]+/u).filter(Boolean).map(word=>word.toUpperCase());return words.length?words:['PRODUCT']}
@@ -156,7 +156,7 @@ function normalisedImageShape(item,raw){const value=String(raw||defaultImageShap
 function customTemplateSource(item,config={}){return './assets/'+CUSTOM_IMAGE_TEMPLATES[normalisedImageShape(item,config.shape)]+'?v='+ASSET_VERSION}
 function renderCustomProductImage(item,config={}){
  if(typeof document==='undefined'||!document.createElement||typeof Image==='undefined')return Promise.resolve('');
- const shape=normalisedImageShape(item,config),colour=validImageColour(config.colour||productColour(item.id)||'#2c8061');
+ const shape=normalisedImageShape(item,config.shape),colour=validImageColour(config.colour||productColour(item.id)||'#2c8061');
  return new Promise((resolve,reject)=>{
   const source=new Image();source.onload=()=>{
    const canvas=document.createElement('canvas');canvas.width=canvas.height=400;const ctx=canvas.getContext('2d');if(!ctx){reject(new Error('Canvas preview unavailable'));return}
@@ -167,7 +167,7 @@ function renderCustomProductImage(item,config={}){
     ctx.putImageData(recolourAccentPixels(ctx.getImageData(0,0,400,400),colour),0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
    const profile=customImageProfile(shape);
-   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=Math.max(12,Math.min(32,Number(config.fontSize)||profile.size)),nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
+   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=Math.max(12,Math.min(45,Number(config.fontSize)||profile.size)),nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
    for(;fontSize>=12;fontSize--){
     ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,item.name,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
     const namesFit=nameLines.length<=profile.lines;totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&totalHeight<=maxHeight)break;
@@ -309,7 +309,7 @@ function editProduct(id){
   <div class="form-grid image-customizer-fields">
    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
    <div class="field image-colour-field"><span class="field-label">Accent colour</span>${imageColourPalette(custom.colour||productColour(item.id)||'#2c8061')}</div>
-   <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">${Number(custom.fontSize)||customImageProfile(imageShape).size} px</output></label><input id="product-image-font-size" type="range" min="12" max="32" step="1" value="${Number(custom.fontSize)||customImageProfile(imageShape).size}"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
+   <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">${Number(custom.fontSize)||customImageProfile(imageShape).size} px</output></label><input id="product-image-font-size" type="range" min="12" max="45" step="1" value="${Number(custom.fontSize)||customImageProfile(imageShape).size}"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
   </div>
   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
  </fieldset>`:'';
@@ -369,7 +369,7 @@ function addProduct(){
    <div class="form-grid image-customizer-fields">
     <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option><option value="bottle-1l">1 L bottle</option><option value="bottle-500ml">500 ml bottle</option></select></div>
     <div class="field image-colour-field"><span class="field-label">Accent colour</span>${imageColourPalette('#2c8061')}</div>
-    <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">20 px</output></label><input id="product-image-font-size" type="range" min="12" max="32" step="1" value="20"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
+    <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">20 px</output></label><input id="product-image-font-size" type="range" min="12" max="45" step="1" value="20"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
    </div>
    <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
   </fieldset>
@@ -394,7 +394,7 @@ async function saveNewProduct(form){
  const nicknames=new Map();
  for(const line of field('nicknames').value.split('\n')){const nickname=line.trim(),key=normaliseOrderText(nickname);if(nickname&&!/[a-z]/.test(key)){notify('Each nickname needs at least one letter.',true);return}if(key&&!nicknames.has(key))nicknames.set(key,nickname)}
  const id=newProductId(name,size),file=field('photo').files[0],customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
- const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value),fontSize:Math.max(12,Math.min(32,Number(form.querySelector('#product-image-font-size')?.value)||20))}:null;
+ const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value),fontSize:Math.max(12,Math.min(45,Number(form.querySelector('#product-image-font-size')?.value)||20))}:null;
  let photo='';form.inert=true;
  try{
   if(imageCustomization)photo=await renderCustomProductImage({id,name,size},imageCustomization);
@@ -444,7 +444,7 @@ async function saveProduct(form){
  const isCustomProduct=!PRODUCTS.some(entry=>entry.id===item.id);
  const customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
  const customColour=validImageColour(form.querySelector('#product-image-colour')?.value||productColour(item.id)||'#2c8061');
-  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour,fontSize:Math.max(12,Math.min(32,Number(form.querySelector('#product-image-font-size')?.value)||customImageProfile(defaultImageShape(item)).size))}:null;
+  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour,fontSize:Math.max(12,Math.min(45,Number(form.querySelector('#product-image-font-size')?.value)||customImageProfile(defaultImageShape(item)).size))}:null;
  let photo=form.querySelector('#product-reset-photo')?.checked?'':item.photo||'';
  form.inert=true;
  try{

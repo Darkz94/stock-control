@@ -26,6 +26,8 @@ assert.match(paletteMarkup,/Selected: Bleach orange/);
 assert.equal((paletteMarkup.match(/data-image-colour=/g)||[]).length,evalCode('IMAGE_COLOUR_PALETTE.length'));
 assert.doesNotMatch(paletteMarkup,/type="color"|Customi[sz]ed/,'palette removes the custom colour picker');
 assert.equal(evalCode("paletteColourFor('#ff8000')"),'#f28c28','saved custom colours map to the closest preset when edited');
+const appSource=fs.readFileSync(require('path').join(__dirname,'../app.js'),'utf8');
+assert.equal((appSource.match(/id="product-image-font-size" type="range" min="12" max="45"/g)||[]).length,2,'new and existing products can set wording up to 45 px');
 const recoloured=evalCode(`recolourAccentPixels({data:new Uint8ClampedArray([0,168,158,255,170,50,40,255])},'#ff8000')`);
 assert.deepEqual(Array.from(recoloured.data),[255,128,0,255,170,50,40,255],'chosen accent must retain its hue and intensity');
 for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
@@ -80,8 +82,9 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
 (async()=>{
  const renderedText=[];
  const renderedFonts=[];
+const renderedRects=[];
  const drawingContext={
-  fillRect(){},drawImage(){},putImageData(){},save(){},beginPath(){},rect(){},clip(){},restore(){},
+  fillRect(){},drawImage(){},putImageData(){},save(){},beginPath(){},rect(x,y,width,height){renderedRects.push({x,y,width,height})},clip(){},restore(){},
   measureText(text){return {width:String(text).length*10}},
   getImageData(){return {data:new Uint8ClampedArray(400*400*4)}},
   fillText(text,x,y,maxWidth){renderedText.push({text:String(text),x,y,maxWidth,font:this.font});renderedFonts.push(this.font)}
@@ -90,14 +93,15 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
  ctx.Image=MockImage;
  ctx.document.createElement=tag=>tag==='canvas'?{getContext:()=>drawingContext,toDataURL:()=>"data:image/webp;base64,dGVzdA=="}:el(tag);
  for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
-  renderedText.length=0;
-  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L Container'},{shape:${JSON.stringify(shape)},colour:'#087b77',fontSize:28})`);
+  renderedText.length=0;renderedRects.length=0;
+  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L bucket'},{shape:${JSON.stringify(shape)},colour:'#087b77',fontSize:28})`);
   assert.deepEqual(renderedText.slice(0,2).map(line=>line.text),['SELECTIVE','HERBICIDE'],`${shape} renderer must draw label words on separate lines`);
   assert.equal(renderedText[2].text,'1 L');
+  if(shape.startsWith('bucket')){const label=renderedRects.at(-1),pack=renderedText[2];assert.ok(pack.y>=label.y&&pack.y<=label.y+label.height,`${shape} litre text stays within the label`);assert.ok(label.y+label.height<270,`${shape} label text stays above the bucket handle`)}
  }
  renderedText.length=0;
- await evalCode("renderCustomProductImage({id:'bleach-5l',name:'Bleach',size:'20 L container'},{shape:'container-large',colour:'#ff8000',fontSize:28})");
- assert.match(renderedText[0].font,/28px/,'chosen label size is applied when the wording fits');
+ await evalCode("renderCustomProductImage({id:'bleach-5l',name:'Bleach',size:'20 L container'},{shape:'container-large',colour:'#ff8000',fontSize:45})");
+ assert.match(renderedText[0].font,/45px/,'chosen 45 px label size is applied when the wording fits');
  console.log('PASS: generated image renderer separates product words for every container, bucket and bottle template');
  evalCode("accessRole='owner'; confirmTicketDeletion('TEST-0001')");
  assert.match(el('#modal-host').innerHTML,/Confirm deletion/);
