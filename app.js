@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 25001)
-Total output lines: 930
-
 'use strict';
 /* Stock Control. Only publishable credentials belong in the browser. */
 const PRODUCTS = [
@@ -412,7 +409,7 @@ async function saveProduct(form){
   if(imageCustomization)photo=await renderCustomProductImage({...item,name,size},imageCustomization);
   else if(file)photo=await productPhoto(file);
   else if(isCustomProduct)photo='';
-  if(!imageCustomization&&!photo&&isCustomProduct){notify('Choose a replacement photo or keep the generated template enabled.',true)…1 tokens truncated…urn}
+  if(!imageCustomization&&!photo&&isCustomProduct){notify('Choose a replacement photo or keep the generated template enabled.',true);return}
   if(!form.isConnected||saving||accessRole!=='owner')return;
   data.settings.productEdits={...data.settings.productEdits,[item.id]:{name,size,group,unit,photo,nicknames:[...nicknames.values()],imageCustomization}};
   if(!(await save()))return;
