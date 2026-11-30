@@ -13,9 +13,11 @@ vm.createContext(ctx);vm.runInContext(fs.readFileSync(require('path').join(__dir
 const evalCode=code=>vm.runInContext(code,ctx);
 assert.equal(evalCode('PRODUCTS.length'),37);
 assert.equal(evalCode('CONVERSIONS.length'),4);
-assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Selective herbicide','bottle-1l',120)"))),['SELECTIVE','HERBICIDE']);
+for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
+ assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`customImageNameLines(null,'Selective herbicide',${JSON.stringify(shape)},120)`))),['SELECTIVE','HERBICIDE'],`${shape} must put each label word on its own line`);
+}
 assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Two-stroke oil','bottle-500ml',120)"))),['TWO-STROKE','OIL']);
-assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Selective herbicide','bottle-1l',120)"))),['SELECTIVE','HERBICIDE']);
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Selective herbicide','container-small',120)"))),['SELECTIVE','HERBICIDE']);
 assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`parseWhatsApp('2 x Pine gel 5 L\\n1 x Two-stroke oil 500 ml\\n3 x Black bags').lines`))),[
  {productId:'pine-gel-5l',quantity:2},{productId:'two-stroke-500ml',quantity:1},{productId:'black-bags',quantity:3}]);
 assert.equal(evalCode("parseWhatsApp('Please send the equipment').unmatched.length"),1);
@@ -61,6 +63,23 @@ for(const p of JSON.parse(JSON.stringify(evalCode('PRODUCTS'))))assert.ok(fs.exi
 console.log('PASS: catalogue and images, message parser, WhatsApp numbers, single-issue collection and insufficient-stock protection');
 
 (async()=>{
+ const renderedText=[];
+ const drawingContext={
+  fillRect(){},drawImage(){},putImageData(){},save(){},beginPath(){},rect(){},clip(){},restore(){},
+  measureText(text){return {width:String(text).length*10}},
+  getImageData(){return {data:new Uint8ClampedArray(400*400*4)}},
+  fillText(text,x,y,maxWidth){renderedText.push({text:String(text),x,y,maxWidth})}
+ };
+ class MockImage{constructor(){this.naturalWidth=400;this.naturalHeight=400}set src(value){this._src=value;queueMicrotask(()=>this.onload?.())}}
+ ctx.Image=MockImage;
+ ctx.document.createElement=tag=>tag==='canvas'?{getContext:()=>drawingContext,toDataURL:()=>"data:image/webp;base64,dGVzdA=="}:el(tag);
+ for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
+  renderedText.length=0;
+  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L Container'},{shape:${JSON.stringify(shape)},colour:'#087b77'})`);
+  assert.deepEqual(renderedText.slice(0,2).map(line=>line.text),['SELECTIVE','HERBICIDE'],`${shape} renderer must draw label words on separate lines`);
+  assert.equal(renderedText[2].text,'1 L');
+ }
+ console.log('PASS: generated image renderer separates product words for every container, bucket and bottle template');
  evalCode("accessRole='owner'; confirmTicketDeletion('TEST-0001')");
  assert.match(el('#modal-host').innerHTML,/Confirm deletion/);
  assert.ok(evalCode("data.tickets.some(t=>t.id==='TEST-0001')"));
