@@ -13,6 +13,14 @@ vm.createContext(ctx);vm.runInContext(fs.readFileSync(require('path').join(__dir
 const evalCode=code=>vm.runInContext(code,ctx);
 assert.equal(evalCode('PRODUCTS.length'),37);
 assert.equal(evalCode('CONVERSIONS.length'),4);
+assert.equal(evalCode("displayPackSize('20 L plastic container')"),'20 L');
+assert.equal(evalCode("displayPackSize('5 L bucket')"),'5 L');
+assert.equal(evalCode("displayPackSize('500 ml bottle')"),'500 ml');
+assert.equal(evalCode("displayPackSize('Pack')"),'Pack');
+assert.equal(evalCode("formatLabel(product('bleach-20l'))"),'Bleach — 20 L');
+assert.match(evalCode("productCard(product('bleach-20l'))"),/class="product-variant colour-coded-size">20 L</);
+const recoloured=evalCode(`recolourAccentPixels({data:new Uint8ClampedArray([0,168,158,255,170,50,40,255])},'#ff8000')`);
+assert.deepEqual(Array.from(recoloured.data),[255,128,0,255,170,50,40,255],'chosen accent must retain its hue and intensity');
 for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
  assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`customImageNameLines(null,'Selective herbicide',${JSON.stringify(shape)},120)`))),['SELECTIVE','HERBICIDE'],`${shape} must put each label word on its own line`);
 }
@@ -64,21 +72,25 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
 
 (async()=>{
  const renderedText=[];
+ const renderedFonts=[];
  const drawingContext={
   fillRect(){},drawImage(){},putImageData(){},save(){},beginPath(){},rect(){},clip(){},restore(){},
   measureText(text){return {width:String(text).length*10}},
   getImageData(){return {data:new Uint8ClampedArray(400*400*4)}},
-  fillText(text,x,y,maxWidth){renderedText.push({text:String(text),x,y,maxWidth})}
+  fillText(text,x,y,maxWidth){renderedText.push({text:String(text),x,y,maxWidth,font:this.font});renderedFonts.push(this.font)}
  };
  class MockImage{constructor(){this.naturalWidth=400;this.naturalHeight=400}set src(value){this._src=value;queueMicrotask(()=>this.onload?.())}}
  ctx.Image=MockImage;
  ctx.document.createElement=tag=>tag==='canvas'?{getContext:()=>drawingContext,toDataURL:()=>"data:image/webp;base64,dGVzdA=="}:el(tag);
  for(const shape of ['container-small','container-large','bucket-small','bucket-large','bottle-1l','bottle-500ml']){
   renderedText.length=0;
-  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L Container'},{shape:${JSON.stringify(shape)},colour:'#087b77'})`);
+  await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L Container'},{shape:${JSON.stringify(shape)},colour:'#087b77',fontSize:28})`);
   assert.deepEqual(renderedText.slice(0,2).map(line=>line.text),['SELECTIVE','HERBICIDE'],`${shape} renderer must draw label words on separate lines`);
   assert.equal(renderedText[2].text,'1 L');
  }
+ renderedText.length=0;
+ await evalCode("renderCustomProductImage({id:'bleach-5l',name:'Bleach',size:'20 L container'},{shape:'container-large',colour:'#ff8000',fontSize:28})");
+ assert.match(renderedText[0].font,/28px/,'chosen label size is applied when the wording fits');
  console.log('PASS: generated image renderer separates product words for every container, bucket and bottle template');
  evalCode("accessRole='owner'; confirmTicketDeletion('TEST-0001')");
  assert.match(el('#modal-host').innerHTML,/Confirm deletion/);

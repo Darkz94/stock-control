@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 25001)
+Total output lines: 930
+
 'use strict';
 /* Stock Control. Only publishable credentials belong in the browser. */
 const PRODUCTS = [
@@ -90,13 +93,16 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='41';
+const ASSET_VERSION='42';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
 function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||''))?String(value):'#2c8061'}
 function defaultImageShape(item){const size=String(item?.size||'').toLowerCase();if(/\bbottle\b/.test(size)){const ml=size.match(/(\d+(?:[.,]\d+)?)\s*ml\b/);return ml&&Number(ml[1].replace(',','.'))<=500?'bottle-500ml':'bottle-1l'}const kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
 function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
+function displayPackSize(size){return String(size||'').replace(/\b(?:plastic\s+)?(?:container|bucket|bottle)\b/ig,'').replace(/\s{2,}/g,' ').replace(/\s+([,;])/g,'$1').replace(/^[\s,;–—-]+|[\s,;–—-]+$/g,'').trim()}
+function customImageProfile(shape){return shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4}}
+function recolourAccentPixels(pixels,colour){const target=validImageColour(colour).slice(1).match(/../g).map(v=>parseInt(v,16));for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const sourceLuma=.299*r+.587*g+.114*b,shade=Math.min(1,sourceLuma/116);pixels.data[i]=Math.round(target[0]*shade);pixels.data[i+1]=Math.round(target[1]*shade);pixels.data[i+2]=Math.round(target[2]*shade)}}return pixels}
 function wrapCanvasText(ctx,text,maxWidth){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(!line||ctx.measureText(next).width<=maxWidth){line=next;continue}lines.push(line);line=word}if(line)lines.push(line);return lines.length?lines:['PRODUCT']}
 function customImageNameLines(ctx,name,shape,maxWidth){const words=String(name||'PRODUCT').normalize('NFKC').trim().split(/[\s\u200b]+/u).filter(Boolean).map(word=>word.toUpperCase());return words.length?words:['PRODUCT']}
 const CUSTOM_IMAGE_TEMPLATES={
@@ -119,12 +125,10 @@ function renderCustomProductImage(item,config={}){
    const scale=Math.min(400/source.naturalWidth,400/source.naturalHeight),drawW=source.naturalWidth*scale,drawH=source.naturalHeight*scale,drawX=(400-drawW)/2,drawY=(400-drawH)/2;
    ctx.drawImage(source,drawX,drawY,drawW,drawH);
    try{
-    const pixels=ctx.getImageData(0,0,400,400),target=colour.slice(1).match(/../g).map(v=>parseInt(v,16));
-    for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const brightness=(.299*r+.587*g+.114*b)/160;pixels.data[i]=Math.min(255,Math.round(target[0]*brightness));pixels.data[i+1]=Math.min(255,Math.round(target[1]*brightness));pixels.data[i+2]=Math.min(255,Math.round(target[2]*brightness))}}
-    ctx.putImageData(pixels,0,0);
+    ctx.putImageData(recolourAccentPixels(ctx.getImageData(0,0,400,400),colour),0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
-   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4};
-   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=profile.size,nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
+   const profile=customImageProfile(shape);
+   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=Math.max(12,Math.min(32,Number(config.fontSize)||profile.size)),nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
    for(;fontSize>=12;fontSize--){
     ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,item.name,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
     const namesFit=nameLines.length<=profile.lines;totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&totalHeight<=maxHeight)break;
@@ -150,7 +154,7 @@ function hydrateCustomProductImages(){document.querySelectorAll('[data-custom-im
 const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 const dateFmt=iso=>new Date(iso).toLocaleString('en-ZA',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const qty=id=>Number(data.counts[id]||0);
-const formatLabel=p=>p.name+' — '+p.size;
+const formatLabel=p=>p.name+' — '+displayPackSize(p.size);
 const statusBadge=s=>`<span class="pill ${esc(s)}">${esc(STATUSES[s]||s)}</span>`;
 const title=(eyebrow,heading,description,buttons='')=>`<div class="page-title"><div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(heading)}</h1><p class="subtitle">${esc(description)}</p></div><div class="actions">${buttons}</div></div>`;
 const btn=(text,action,style='primary',extra='')=>`<button type="button" class="btn ${style}" data-action="${esc(action)}" ${extra}>${text}</button>`;
@@ -220,7 +224,7 @@ function inventory(){
  `<div class="toolbar"><div class="searchbox"><span>⌕</span><input id="inventory-search" placeholder="Search products or pack sizes..." autocomplete="off" value="${esc(ui.search)}" aria-label="Search inventory" /></div><span class="subtitle">${filtered.length} products</span></div>
  <div class="filters">${categories.map(c=>`<button class="filter ${ui.category===c?'active':''}" data-action="category" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="product-grid" id="product-grid">${filtered.map(productCard).join('')}</div>${filtered.length?'':'<div class="empty-state">No products match this search.</div>'}`;
 }
-function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}"${customImageData(p)} alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(p.size)}</div><div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${n}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
+function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}"${customImageData(p)} alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(displayPackSize(p.size))}</div><div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${n}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
 function orders(){
  const tks=ui.ticketFilter==='All'?data.tickets:data.tickets.filter(t=>t.status===ui.ticketFilter);
  return title('MANAGER REQUESTS','Order tickets','Paste a normal WhatsApp message and a ticket is created immediately.',btn('＋ Manual order','new-order'))+
@@ -245,9 +249,9 @@ function orders(){
 }
 
 function transfers(){return title('PACK SIZE CONVERSIONS','Stock conversions','Record stock moving from larger containers into smaller product sizes.',btn('⇄ Record conversion','new-transfer'))+
- `<div class="notice warning"><strong>Important safety note</strong>This screen records inventory conversions; it is not a procedure for physically handling or repackaging chemicals. Follow product labels, applicable safety procedures and required container labelling.</div><div style="height:18px"></div><div class="product-grid">${CONVERSIONS.map(c=>{let a=product(c.source),b=product(c.target);return `<section class="panel" style="padding:14px"><div style="display:flex;align-items:center;gap:8px"><img src="${esc(img(a.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /><span style="font-size:23px;color:var(--accent)">→</span><img src="${esc(img(b.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /></div><strong style="font-size:13px">${esc(a.name)}</strong><p class="small-muted">1 × ${esc(a.size)} = ${c.ratio} × ${esc(b.size)}</p><p class="small-muted">Available bulk: ${qty(a.id)} · Small: ${qty(b.id)}</p><button class="btn tiny" data-action="new-transfer" data-source="${esc(a.id)}" style="margin-top:13px">Convert stock</button></section>`}).join('')}</div>`}
+ `<div class="notice warning"><strong>Important safety note</strong>This screen records inventory conversions; it is not a procedure for physically handling or repackaging chemicals. Follow product labels, applicable safety procedures and required container labelling.</div><div style="height:18px"></div><div class="product-grid">${CONVERSIONS.map(c=>{let a=product(c.source),b=product(c.target);return `<section class="panel" style="padding:14px"><div style="display:flex;align-items:center;gap:8px"><img src="${esc(img(a.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /><span style="font-size:23px;color:var(--accent)">→</span><img src="${esc(img(b.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /></div><strong style="font-size:13px">${esc(a.name)}</strong><p class="small-muted">1 × ${esc(displayPackSize(a.size))} = ${c.ratio} × ${esc(displayPackSize(b.size))}</p><p class="small-muted">Available bulk: ${qty(a.id)} · Small: ${qty(b.id)}</p><button class="btn tiny" data-action="new-transfer" data-source="${esc(a.id)}" style="margin-top:13px">Convert stock</button></section>`}).join('')}</div>`}
 function activity(){return title('AUDIT TRAIL','Stock movement history','Every received, adjusted, converted and collected item is recorded.',btn('↓ Export history CSV','export-history',''))+
- `<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Reason / ticket</th></tr></thead><tbody>${data.movements.map(m=>`<tr><td>${esc(dateFmt(m.at))}</td><td><strong>${esc(product(m.productId)?.name||m.productId)}</strong><span class="small-muted">${esc(product(m.productId)?.size||'')}</span></td><td><span class="activity-badge ${m.change<0?'out':''}">${m.change>0?'+':''}${esc(m.change)} ${esc(product(m.productId)?.unit||'')}</span></td><td>${esc(m.reason+(m.actor?' · '+(m.actor==='owner'?'Order operator':'Stock editor'):''))}${m.ticketId?`<span class="small-muted">${esc(m.ticketId)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>${!data.movements.length?'<div class="empty-state">No stock movements recorded yet.</div>':''}</section>`}
+ `<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Reason / ticket</th></tr></thead><tbody>${data.movements.map(m=>`<tr><td>${esc(dateFmt(m.at))}</td><td><strong>${esc(product(m.productId)?.name||m.productId)}</strong><span class="small-muted">${esc(displayPackSize(product(m.productId)?.size||''))}</span></td><td><span class="activity-badge ${m.change<0?'out':''}">${m.change>0?'+':''}${esc(m.change)} ${esc(product(m.productId)?.unit||'')}</span></td><td>${esc(m.reason+(m.actor?' · '+(m.actor==='owner'?'Order operator':'Stock editor'):''))}${m.ticketId?`<span class="small-muted">${esc(m.ticketId)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>${!data.movements.length?'<div class="empty-state">No stock movements recorded yet.</div>':''}</section>`}
 function settings(){return title('PREFERENCES & DATA','Settings & backups','Use your normal WhatsApp number and safeguard your local records.')+
  `<div class="settings-grid"><section class="panel"><div class="panel-heading"><h2>Business details</h2></div><form id="settings-form"><div class="field"><label for="company">Business / department name</label><input id="company" value="${esc(data.settings.company)}" maxlength="90" required /></div><div class="field"><label for="business-number">My regular WhatsApp number (optional)</label><input id="business-number" value="${esc(data.settings.businessWhatsApp)}" placeholder="e.g. +27 82 123 4567" inputmode="tel" /><small>Used only to open a prefilled WhatsApp chat for your own ticket copy; no Business account or API is needed. You must tap Send manually.</small></div><div class="field"><label for="low-threshold">Low stock alert at or below</label><input id="low-threshold" type="number" min="0" max="99999" step="1" value="${data.settings.lowThreshold}" required /></div><button class="btn primary" type="submit">Save settings</button></form></section>
  <section class="panel"><div class="panel-heading"><h2>Backup & reporting</h2></div><p class="subtitle">Because this version saves to one browser, a downloaded backup is essential. Importing a backup replaces all local records.</p><div class="layout-stack" style="margin-top:22px">${btn('↓ Download full JSON backup','export-backup','dark')}${btn('↑ Restore a JSON backup','import-backup','')}${btn('↓ Export ticket CSV','export-orders','')}${btn('↓ Export stock CSV','export-stock','')}</div></section></div><div style="height:18px"></div><div class="notice warning"><strong>Before daily business use</strong>This public prototype has no staff sign-in or secure shared database. Ordinary WhatsApp cannot automatically import orders or send replies. The WhatsApp buttons only prepare messages for a person to check and send. Make the production app private and add authentication and server-side permissions before storing real manager phone numbers or deploying to a team.</div>`}
@@ -266,6 +270,7 @@ function editProduct(id){
   <div class="form-grid image-customizer-fields">
    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
+   <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">${Number(custom.fontSize)||customImageProfile(imageShape).size} px</output></label><input id="product-image-font-size" type="range" min="12" max="32" step="1" value="${Number(custom.fontSize)||customImageProfile(imageShape).size}"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
   </div>
   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
  </fieldset>`:'';
@@ -295,13 +300,17 @@ function updateCustomImagePreview(form){
  const enabled=form.querySelector('#product-custom-image-enabled');
  const shape=form.querySelector('#product-image-shape');
  const colour=form.querySelector('#product-image-colour');
+ const fontSize=form.querySelector('#product-image-font-size');
+ const fontSizeValue=form.querySelector('#product-image-font-size-value');
  if(!preview||!shape||!colour)return;
+ if(fontSizeValue&&fontSize)fontSizeValue.value=`${fontSize.value} px`;
  const item=PRODUCTS.find(entry=>entry.id===form.dataset.id)||data.settings.customProducts?.find(entry=>entry.id===form.dataset.id)||{id:form.dataset.id||'new-product',name:'New product',size:'5 L container'};
  const current={...item,name:form.querySelector('#product-name')?.value.trim()||item.name,size:form.querySelector('#product-size')?.value.trim()||item.size};
- const renderToken=String(Number(preview.dataset.renderToken||0)+1);preview.dataset.renderToken=renderToken;preview.src=customTemplateSource(current,{shape:shape.value,colour:colour.value});
- renderCustomProductImage(current,{shape:shape.value,colour:colour.value}).then(src=>{if(preview.isConnected&&preview.dataset.renderToken===renderToken&&src)preview.src=src}).catch(()=>{});
+ const config={shape:shape.value,colour:colour.value,fontSize:Number(fontSize?.value)||customImageProfile(shape.value).size};
+ const renderToken=String(Number(preview.dataset.renderToken||0)+1);preview.dataset.renderToken=renderToken;preview.src=customTemplateSource(current,config);
+ renderCustomProductImage(current,config).then(src=>{if(preview.isConnected&&preview.dataset.renderToken===renderToken&&src)preview.src=src}).catch(()=>{});
  preview.classList.toggle('is-disabled',!!enabled&&!enabled.checked);
- shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;
+ shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;if(fontSize)fontSize.disabled=!!enabled&&!enabled.checked;
 }
 
 function addProduct(){
@@ -321,6 +330,7 @@ function addProduct(){
    <div class="form-grid image-customizer-fields">
     <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option><option value="bottle-1l">1 L bottle</option><option value="bottle-500ml">500 ml bottle</option></select></div>
     <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="#2c8061"></div>
+    <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">20 px</output></label><input id="product-image-font-size" type="range" min="12" max="32" step="1" value="20"><small>Long wording wraps to new lines; it only gets smaller if needed to fit.</small></div>
    </div>
    <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
   </fieldset>
@@ -345,7 +355,7 @@ async function saveNewProduct(form){
  const nicknames=new Map();
  for(const line of field('nicknames').value.split('\n')){const nickname=line.trim(),key=normaliseOrderText(nickname);if(nickname&&!/[a-z]/.test(key)){notify('Each nickname needs at least one letter.',true);return}if(key&&!nicknames.has(key))nicknames.set(key,nickname)}
  const id=newProductId(name,size),file=field('photo').files[0],customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
- const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value)}:null;
+ const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value),fontSize:Math.max(12,Math.min(32,Number(form.querySelector('#product-image-font-size')?.value)||20))}:null;
  let photo='';form.inert=true;
  try{
   if(imageCustomization)photo=await renderCustomProductImage({id,name,size},imageCustomization);
@@ -395,14 +405,14 @@ async function saveProduct(form){
  const isCustomProduct=!PRODUCTS.some(entry=>entry.id===item.id);
  const customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
  const customColour=validImageColour(form.querySelector('#product-image-colour')?.value||productColour(item.id)||'#2c8061');
-  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour}:null;
+  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour,fontSize:Math.max(12,Math.min(32,Number(form.querySelector('#product-image-font-size')?.value)||customImageProfile(defaultImageShape(item)).size))}:null;
  let photo=form.querySelector('#product-reset-photo')?.checked?'':item.photo||'';
  form.inert=true;
  try{
   if(imageCustomization)photo=await renderCustomProductImage({...item,name,size},imageCustomization);
   else if(file)photo=await productPhoto(file);
   else if(isCustomProduct)photo='';
-  if(!imageCustomization&&!photo&&isCustomProduct){notify('Choose a replacement photo or keep the generated template enabled.',true);return}
+  if(!imageCustomization&&!photo&&isCustomProduct){notify('Choose a replacement photo or keep the generated template enabled.',true)…1 tokens truncated…urn}
   if(!form.isConnected||saving||accessRole!=='owner')return;
   data.settings.productEdits={...data.settings.productEdits,[item.id]:{name,size,group,unit,photo,nicknames:[...nicknames.values()],imageCustomization}};
   if(!(await save()))return;
@@ -415,8 +425,8 @@ async function saveProduct(form){
 
 function options(selected=''){return catalogue().map(p=>`<option value="${esc(p.id)}"${colourStyle(p.id)} ${p.id===selected?'selected':''}>${esc(formatLabel(p))}</option>`).join('')}
 function pickerContent(p,conversion=false){
- if(conversion){const c=CONVERSIONS.find(item=>item.source===p.id),target=product(c.target);return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(p.size)} → ${esc(target.size)}</small></span>`;}
- return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(p.size)} · ${qty(p.id)} ${esc(p.unit)} available</small></span>`;
+ if(conversion){const c=CONVERSIONS.find(item=>item.source===p.id),target=product(c.target);return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(displayPackSize(p.size))} → ${esc(displayPackSize(target.size))}</small></span>`;}
+ return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(displayPackSize(p.size))} · ${qty(p.id)} ${esc(p.unit)} available</small></span>`;
 }
 function productPicker(selected,target,conversion=false){
  const chosen=product(selected)||PRODUCTS[0];
@@ -662,7 +672,7 @@ function ticketDetails(id){
  modal(`<div class="step-progress" aria-hidden="true">${steps.map((st,i)=>`<span class="${stage>=i?'on':''}"></span>`).join('')}</div><div class="actions" style="justify-content:space-between"><div><strong>${esc(t.id)}</strong><p class="small-muted">${esc(dateFmt(t.createdAt))}</p></div>${statusBadge(t.status)}</div>
  ${t.status==='review'?'<div class="notice warning" style="margin-top:14px"><strong>Ticket saved immediately</strong>This copied WhatsApp request is already in your order queue. Confirm the manager and quantities before preparing or issuing stock.</div>':''}
  <div class="mini-card"><strong>Request from ${esc(t.manager)}</strong>Site: ${esc(t.site||'Not specified')}<br/>WhatsApp: ${esc(t.phone||'Not entered')}${t.notes?`<br/>Notes: ${esc(t.notes)}`:''}</div>
- <div class="section-header"><strong>Products recognised</strong></div><div class="order-detail-lines">${t.lines.map(l=>`<div class="detail-line"><img src="${esc(img(l.productId))}" alt=""/><div class="detail-line-name"><strong>${esc(product(l.productId).name)}</strong><span class="small-muted">${esc(product(l.productId).size)} · available: ${qty(l.productId)}</span></div><strong>× ${l.quantity}</strong></div>`).join('')||'<div class="notice warning">No catalogue products were recognised. Add them manually using Review and confirm.</div>'}</div>
+ <div class="section-header"><strong>Products recognised</strong></div><div class="order-detail-lines">${t.lines.map(l=>`<div class="detail-line"><img src="${esc(img(l.productId))}" alt=""/><div class="detail-line-name"><strong>${esc(product(l.productId).name)}</strong><span class="small-muted">${esc(displayPackSize(product(l.productId).size))} · available: ${qty(l.productId)}</span></div><strong>× ${l.quantity}</strong></div>`).join('')||'<div class="notice warning">No catalogue products were recognised. Add them manually using Review and confirm.</div>'}</div>
  ${unresolved.length?`<div class="notice warning" style="margin-top:15px"><strong>Text to check — not automatically matched</strong>${unresolved.map(line=>`<div>${esc(line)}</div>`).join('')}</div>`:''}
  ${t.rawMessage?`<details style="margin-top:17px"><summary class="subtitle" style="cursor:pointer">Original WhatsApp message</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">${esc(t.rawMessage)}</pre></details>`:''}
  ${!canCollect&&['new','preparing','ready'].includes(t.status)?'<div class="notice warning" style="margin-top:15px"><strong>Insufficient stock</strong>Receive missing stock before marking this order collected.</div>':''}
@@ -742,9 +752,9 @@ function downloadText(filename,content,type){const blob=new Blob([content],{type
 function csvCell(v){let x=String(v??'');if(typeof v!=='number'&&/^[\s]*[=+@\-\t\r]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}
 function csvExport(filename,headers,rows){downloadText(filename,'\ufeff'+[headers,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8')}
 function exportData(type){if(type==='backup')downloadText('stock-control-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(data,null,2),'application/json');
- if(type==='stock')csvExport('stock-balances.csv',['Product','Pack size','Units available','Count unit'],catalogue().map(p=>[p.name,p.size,qty(p.id),p.unit]));
+ if(type==='stock')csvExport('stock-balances.csv',['Product','Pack size','Units available','Count unit'],catalogue().map(p=>[p.name,displayPackSize(p.size),qty(p.id),p.unit]));
  if(type==='orders')csvExport('order-tickets.csv',['Ticket','Date','Manager','WhatsApp','Site','Products','Status','Notes'],data.tickets.map(t=>[t.id,t.createdAt,t.manager,t.phone,t.site,orderSummary(t).replace(/\n/g,'; '),STATUSES[t.status],t.notes]));
- if(type==='history')csvExport('stock-movements.csv',['Date','Product','Pack size','Movement','Kind','Reason','Ticket'],data.movements.map(m=>[m.at,product(m.productId)?.name,product(m.productId)?.size,m.change,m.kind,m.reason,m.ticketId]));notify('Export downloaded.');}
+ if(type==='history')csvExport('stock-movements.csv',['Date','Product','Pack size','Movement','Kind','Reason','Ticket'],data.movements.map(m=>[m.at,product(m.productId)?.name,displayPackSize(product(m.productId)?.size),m.change,m.kind,m.reason,m.ticketId]));notify('Export downloaded.');}
 function printTicket(id){const t=data.tickets.find(x=>x.id===id);if(!t)return;const popup=window.open('','_blank');if(!popup){notify('Allow popups to print the ticket.',true);return}popup.document.write(`<!doctype html><html><head><title>${esc(t.id)}</title><style>body{font:15px Arial;padding:30px;color:#163b30}li{margin:9px 0}</style></head><body><h1>${esc(data.settings.company)}</h1><h2>Order ticket ${esc(t.id)}</h2><p>Manager: ${esc(t.manager)}<br/>Site: ${esc(t.site)}<br/>Date: ${esc(dateFmt(t.createdAt))}<br/>Status: ${esc(STATUSES[t.status])}</p><h3>Products</h3><ul>${t.lines.map(l=>`<li>${l.quantity} × ${esc(formatLabel(product(l.productId)))}</li>`).join('')}</ul><p>${esc(t.notes)}</p><p>Prepared by: _____________________ &nbsp; Collected by: _____________________</p></body></html>`);popup.document.close();popup.focus();popup.print();}
 // Event delegation handles all dynamically rendered views and modal controls.
 document.addEventListener('click',e=>{
@@ -791,7 +801,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('input',e=>{
  const form=e.target.closest('#product-form,#new-product-form');
- if(form&&['product-name','product-size','product-image-colour'].includes(e.target.id))updateCustomImagePreview(form);
+ if(form&&['product-name','product-size','product-image-colour','product-image-font-size'].includes(e.target.id))updateCustomImagePreview(form);
 });
 document.addEventListener('change',e=>{
  if(e.target.classList.contains('order-product')){
@@ -804,7 +814,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='stock-product'){let p=product(e.target.value);document.querySelector('#stock-current').textContent=`${qty(p.id)} ${p.unit}`;}
  if(e.target.id==='transfer-type'){let c=CONVERSIONS.find(x=>x.source===e.target.value);document.querySelector('#transfer-preview').textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
  const productForm=e.target.closest('#product-form,#new-product-form');
- if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour'].includes(e.target.id))updateCustomImagePreview(productForm);
+ if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour','product-image-font-size'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}

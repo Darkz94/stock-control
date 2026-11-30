@@ -92,6 +92,10 @@
 .check-row input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--accent)}
 .image-customizer .small-muted{line-height:1.55;margin:8px 0 13px}
 .image-customizer-fields{gap:10px}
+.image-font-size-field{grid-column:1/-1}
+.image-font-size-field label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.image-font-size-field output{color:#315b49;font-variant-numeric:tabular-nums}
+.image-font-size-field input[type=range]{width:100%;accent-color:var(--accent)}
 .image-customizer input[type=color]{height:40px;padding:4px;cursor:pointer}
 .product-custom-preview{display:block;width:150px;height:150px;object-fit:contain;background:#fff;border:1px solid #e2ebe5;border-radius:10px;margin:3px auto 0;transition:opacity .15s ease}
 .product-custom-preview.is-disabled{opacity:.42}
