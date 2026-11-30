@@ -10,7 +10,7 @@ const PRODUCTS = [
   {id:'non-selective-20l',name:'Non-selective herbicide',size:'20 L plastic container',group:'Chemicals & liquids',unit:'containers',img:'non-selective-20l.webp',keywords:['non selective herbicide 20','nonselective herbicide 20','non selective 20','non-selective 20','nonselective 20']},
   {id:'non-selective-1l',name:'Non-selective herbicide',size:'1 L bottle',group:'Chemicals & liquids',unit:'bottles',img:'non-selective-1l.webp',keywords:['non selective herbicide 1','nonselective herbicide 1','non selective 1','non-selective 1','nonselective 1']},
   {id:'selective-20l',name:'Selective herbicide',size:'20 L container',group:'Chemicals & liquids',unit:'containers',img:'selective-20l.webp',keywords:['selective 20','selective herbicide 20']},
-  {id:'selective-5l',name:'Selective herbicide',size:'5 L bucket',group:'Chemicals & liquids',unit:'buckets',img:'selective-5l.webp',keywords:['selective 5','selective herbicide 5']},
+  {id:'selective-5l',name:'Selective herbicide',size:'5 L container',group:'Chemicals & liquids',unit:'containers',img:'selective-5l.webp',keywords:['selective 5','selective herbicide 5']},
   {id:'bleach-5l',name:'Bleach',size:'5 L container',group:'Chemicals & liquids',unit:'containers',img:'bleach-5l.webp',keywords:['bleach','jik']},
   {id:'toilet-paper',name:'Toilet paper',size:'Pack',group:'Cleaning supplies',unit:'packs',img:'toilet-paper.webp',keywords:['toilet paper','toilet paper pack','toilet roll pack','toilet rolls pack','pack of toilet paper','pack of toilet rolls','toilet tissue']},
   {id:'toilet-roll-single',name:'Toilet roll',size:'Single roll',group:'Cleaning supplies',unit:'rolls',img:'toilet-roll-single.webp',keywords:['single toilet roll','single toilet rolls','individual toilet roll','individual toilet rolls','loose toilet roll','loose toilet rolls','toilet rolls','toilet roll','single toilet paper roll','single toilet paper rolls']},
@@ -89,7 +89,7 @@ function product(id){
 const catalogue=()=>PRODUCTS.map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='29';
+const ASSET_VERSION='30';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 const img=id=>{
