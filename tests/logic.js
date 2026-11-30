@@ -100,12 +100,14 @@ const renderedRects=[];
   await evalCode(`renderCustomProductImage({id:'selective-5l',name:'Selective herbicide',size:'1 L bucket'},{shape:${JSON.stringify(shape)},colour:'#087b77',fontSize:28,labelText:'Selective\\nherbicide'})`);
   assert.deepEqual(renderedText.slice(0,2).map(line=>line.text),['SELECTIVE','HERBICIDE'],`${shape} renderer must draw label words on separate lines`);
   assert.equal(renderedText[2].text,'1 L');
-  if(shape.startsWith('bucket')){const label=renderedRects.at(-1),pack=renderedText[2];assert.ok(pack.y>=label.y&&pack.y<=label.y+label.height,`${shape} litre text stays within the label`);assert.ok(label.y+label.height<270,`${shape} label text stays above the bucket handle`)}
+  if(shape.startsWith('bucket')){const label=renderedRects.at(-1),pack=renderedText[2],packHeight=Number(pack.font.match(/(\d+)px/)?.[1]||0);assert.ok(pack.y-packHeight/2>=label.y&&pack.y+packHeight/2<=label.y+label.height,`${shape} full litre text stays within the label`);assert.ok(label.y+label.height<270,`${shape} label text stays above the bucket handle`)}
  }
  renderedText.length=0;renderedRects.length=0;
  await evalCode("renderCustomProductImage({id:'pine-gel-5l',name:'Pine gel',size:'5 L bucket'},{shape:'bucket-small',colour:'#328448',fontSize:24,labelText:'Pine gel'})");
  assert.equal(renderedText[0].text,'PINE GEL','Pine gel wording remains on one line when requested');
  assert.equal(renderedText[1].text,'5 L','litre size remains on its own full line');
+ const pineLabelRect=renderedRects.at(-1),pinePack=renderedText[1],pinePackHeight=Number(pinePack.font.match(/(\d+)px/)?.[1]||0);
+ assert.ok(pinePack.y+pinePackHeight/2<=pineLabelRect.y+pineLabelRect.height,'the bottom of 5 L stays inside the small-bucket label');
  assert.match(renderedText[0].font,/24px/,'the renderer does not shrink a readable one-line label unnecessarily');
  renderedText.length=0;
  await evalCode("renderCustomProductImage({id:'bleach-5l',name:'Bleach',size:'20 L container'},{shape:'container-large',colour:'#ff8000',fontSize:45})");

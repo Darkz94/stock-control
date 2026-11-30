@@ -132,7 +132,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='46';
+const ASSET_VERSION='47';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -177,7 +177,7 @@ function renderCustomProductImage(item,config={}){
    ctx.save();ctx.beginPath();ctx.rect(labelX,labelY,labelWidth,labelHeight);ctx.clip();
    ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;
    let y=drawY+drawH*profile.cy-totalHeight/2+nameLineHeight/2;for(const line of nameLines){ctx.fillText(line,drawX+drawW*profile.cx,y,maxWidth);y+=nameLineHeight}
-   ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y+packLineHeight/2,maxWidth);ctx.restore();
+   ctx.font=`900 ${packFontSize}px Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y-nameLineHeight/2+packLineHeight/2,maxWidth);ctx.restore();
    resolve(canvas.toDataURL('image/webp',.9));
   };source.onerror=()=>reject(new Error('Could not load the product image template'));source.src=customTemplateSource(item,config);
  });
