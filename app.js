@@ -84,16 +84,50 @@ function product(id){
  if(!item)return;
  const edit=data.settings.productEdits?.[id];
  if(!edit)return item;
- return {...item,name:edit.name||item.name,size:edit.size||item.size,group:edit.group||item.group,unit:edit.unit||item.unit,photo:edit.photo,nicknames:Array.isArray(edit.nicknames)?edit.nicknames:[]};
+ return {...item,name:edit.name||item.name,size:edit.size||item.size,group:edit.group||item.group,unit:edit.unit||item.unit,photo:edit.photo,nicknames:Array.isArray(edit.nicknames)?edit.nicknames:[],imageCustomization:edit.imageCustomization||null};
 }
 const catalogue=()=>PRODUCTS.map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='30';
+const ASSET_VERSION='31';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
+function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket)\b/i.test(item.size||'')}
+function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||''))?String(value):'#2c8061'}
+function defaultImageShape(item){const size=String(item?.size||'').toLowerCase(),kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
+function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
+function wrapCanvasText(ctx,text,maxWidth,maxLines){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width<=maxWidth){line=next;continue}if(line)lines.push(line);line=word;if(lines.length===maxLines-1)break}if(line&&lines.length<maxLines)lines.push(line);return lines.length?lines:['PRODUCT']}
+function roundedRect(ctx,x,y,w,h,r){const radius=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+radius,y);ctx.arcTo(x+w,y,x+w,y+h,radius);ctx.arcTo(x+w,y+h,x,y+h,radius);ctx.arcTo(x,y+h,x,y,radius);ctx.arcTo(x,y,x+w,y,radius);ctx.closePath()}
+function renderCustomProductImage(item,config={}){
+ if(typeof document==='undefined'||!document.createElement)return '';
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=400;const ctx=canvas.getContext('2d');if(!ctx)return '';
+ const colour=validImageColour(config.colour||productColour(item.id)||'#2c8061'),rawShape=String(config.shape||defaultImageShape(item)),shape=rawShape==='bucket'?'bucket-large':rawShape==='container'?'container-large':/^(?:bucket|container)-(?:small|large)$/.test(rawShape)?rawShape:defaultImageShape(item),isBucket=shape.startsWith('bucket'),isSmall=shape.endsWith('small');
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,400,400);
+ ctx.save();
+ if(isSmall){ctx.translate(200,200);ctx.scale(.82,.82);ctx.translate(-200,-200)}
+ if(isBucket){
+  ctx.strokeStyle='#c5d0ca';ctx.lineWidth=8;ctx.beginPath();ctx.arc(200,119,77,Math.PI,0);ctx.stroke();
+  ctx.fillStyle='#eef3f1';roundedRect(ctx,103,84,194,40,14);ctx.fill();ctx.strokeStyle='#c5d0ca';ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle='#f8faf9';ctx.beginPath();ctx.moveTo(89,111);ctx.lineTo(311,111);ctx.lineTo(286,318);ctx.quadraticCurveTo(200,345,114,318);ctx.closePath();ctx.fill();ctx.strokeStyle='#c5d0ca';ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle=colour;ctx.fillRect(108,270,184,18);
+  ctx.fillStyle='#fff';roundedRect(ctx,119,154,162,104,8);ctx.fill();
+ }else{
+  ctx.strokeStyle='#c5d0ca';ctx.lineWidth=8;ctx.beginPath();ctx.arc(236,100,84,Math.PI*1.08,Math.PI*1.92);ctx.stroke();
+  ctx.fillStyle='#eef3f1';roundedRect(ctx,139,54,110,39,11);ctx.fill();ctx.strokeStyle='#c5d0ca';ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle='#f8faf9';roundedRect(ctx,93,91,214,228,24);ctx.fill();ctx.strokeStyle='#c5d0ca';ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle=colour;ctx.fillRect(112,271,176,18);
+  ctx.fillStyle='#fff';roundedRect(ctx,112,145,176,115,8);ctx.fill();
+ }
+ ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 20px Inter,Arial,sans-serif';
+ const nameLines=wrapCanvasText(ctx,item.name,isBucket?140:154,2);let y=isBucket?177:170;for(const line of nameLines){ctx.fillText(line,200,y);y+=25}
+ ctx.font='900 27px Inter,Arial,sans-serif';ctx.fillText(imagePackText(item.size),200,y+8);
+ ctx.restore();
+ return canvas.toDataURL('image/webp',.88);
+}
 const img=id=>{
  const item=product(id);
+ const customPhoto=item?.imageCustomization&&canCustomizeProductImage(item)?renderCustomProductImage(item,item.imageCustomization):'';
+ if(customPhoto)return customPhoto;
  return /^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(item.photo||'')?item.photo:'./assets/'+item.img+'?v='+ASSET_VERSION;
 };
 const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
@@ -207,6 +241,17 @@ function closeModal(){document.querySelector('#modal-host').innerHTML='';ui.draf
 function editProduct(id){
  const item=product(id);
  if(accessRole!=='owner'||!item)return;
+ const custom=item.imageCustomization||{};
+ const imageShape=custom.shape==='bucket'?'bucket-large':custom.shape==='container'?'container-large':custom.shape||defaultImageShape(item);
+ const customImageSection=canCustomizeProductImage(item)?`<fieldset class="image-customizer"><legend>Catalogue image</legend>
+  <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" ${item.imageCustomization?'checked':''}> Customize the product image label</label>
+  <p class="small-muted">When enabled, the image is generated from the product name and pack size below. Changing 1 L to 5 L, for example, updates the label automatically. This applies only to containers and buckets.</p>
+  <div class="form-grid image-customizer-fields">
+   <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'||imageShape==='bucket'?'selected':''}>Large bucket</option></select></div>
+   <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
+  </div>
+  <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
+ </fieldset>`:'';
  modal(`<form id="product-form" data-id="${esc(id)}">
   <div class="form-grid">
    <div class="field"><label for="product-name">Name</label><input id="product-name" value="${esc(item.name)}" maxlength="90" required></div>
@@ -219,10 +264,26 @@ function editProduct(id){
    <textarea id="product-nicknames" aria-describedby="product-nicknames-help" maxlength="2000" placeholder="e.g. wheelie liners">${esc((item.nicknames||[]).join('\n'))}</textarea>
    <small id="product-nicknames-help">Enter one nickname per line. Include the size if managers use the same wording for different packs, such as blue soap 5 L and blue soap 20 L.</small>
   </div>
+  ${customImageSection}
   <div class="field"><label for="product-photo">Replacement photo</label><input id="product-photo" type="file" accept="image/png,image/jpeg,image/webp"></div>
   ${item.photo?`<label><input id="product-reset-photo" type="checkbox"> Use default photo</label>`:''}
   <div class="modal-actions">${btn('Cancel','close-modal','')}<button class="btn primary" type="submit">Save product</button></div>
  </form>`,'Edit product');
+ updateCustomImagePreview(document.querySelector('#product-form'));
+}
+
+function updateCustomImagePreview(form){
+ if(!form)return;
+ const preview=form.querySelector('#product-custom-image-preview');
+ const enabled=form.querySelector('#product-custom-image-enabled');
+ const shape=form.querySelector('#product-image-shape');
+ const colour=form.querySelector('#product-image-colour');
+ if(!preview||!shape||!colour)return;
+ const item=PRODUCTS.find(entry=>entry.id===form.dataset.id);if(!item)return;
+ const current={...item,name:form.querySelector('#product-name')?.value.trim()||item.name,size:form.querySelector('#product-size')?.value.trim()||item.size};
+ preview.src=renderCustomProductImage(current,{shape:shape.value,colour:colour.value});
+ preview.classList.toggle('is-disabled',!!enabled&&!enabled.checked);
+ shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;
 }
 
 async function productPhoto(file){
@@ -256,12 +317,16 @@ async function saveProduct(form){
   if(key&&!nicknames.has(key))nicknames.set(key,nickname);
  }
  const file=field('photo').files[0];
+ const customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
+ const customColour=validImageColour(form.querySelector('#product-image-colour')?.value||productColour(item.id)||'#2c8061');
+  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:/^(?:bucket|container)-(?:small|large)$/.test(form.querySelector('#product-image-shape')?.value||'')?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour}:null;
  let photo=form.querySelector('#product-reset-photo')?.checked?'':item.photo||'';
  form.inert=true;
  try{
   if(file)photo=await productPhoto(file);
+  if(imageCustomization)photo='';
   if(!form.isConnected||saving||accessRole!=='owner')return;
-  data.settings.productEdits={...data.settings.productEdits,[item.id]:{name,size,group,unit,photo,nicknames:[...nicknames.values()]}};
+  data.settings.productEdits={...data.settings.productEdits,[item.id]:{name,size,group,unit,photo,nicknames:[...nicknames.values()],imageCustomization}};
   if(!(await save()))return;
   closeModal();
   render();
@@ -646,6 +711,10 @@ document.addEventListener('input',e=>{
  const results=overlay?.querySelector('[data-product-picker-results]');
  if(results)results.innerHTML=productPickerItems(overlay.dataset.target,e.target.value,overlay.querySelector('.product-picker-category.active')?.dataset.pickerCategory||'All products',overlay.dataset.conversion==='true');
 });
+document.addEventListener('input',e=>{
+ const form=e.target.closest('#product-form');
+ if(form&&['product-name','product-size','product-image-colour'].includes(e.target.id))updateCustomImagePreview(form);
+});
 document.addEventListener('change',e=>{
  if(e.target.classList.contains('order-product')){
   const colour=productColour(e.target.value);
@@ -656,6 +725,8 @@ document.addEventListener('change',e=>{
  if(e.target.id==='order-screenshot'){const file=e.target.files?.[0];e.target.value='';if(file)captureOrderScreenshot(file);return}
  if(e.target.id==='stock-product'){let p=product(e.target.value);document.querySelector('#stock-current').textContent=`${qty(p.id)} ${p.unit}`;}
  if(e.target.id==='transfer-type'){let c=CONVERSIONS.find(x=>x.source===e.target.value);document.querySelector('#transfer-preview').textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
+ const productForm=e.target.closest('#product-form');
+ if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}
