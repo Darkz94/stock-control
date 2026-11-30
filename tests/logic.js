@@ -103,6 +103,9 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
  assert.match(dashboardHtml,/class="actions"><\/div><\/div><section class="panel dashboard-quick-actions"/);
  assert.ok(dashboardHtml.indexOf('dashboard-quick-actions')<dashboardHtml.indexOf('stats-grid'));
  console.log('PASS: dashboard quick actions are placed above the overview stats');
+ assert.match(evalCode('inventory()'),/data-action="new-transfer"/);
+ assert.match(evalCode('inventory()'),/Convert stock/);
+ console.log('PASS: inventory includes a stock conversion action');
  ctx.window.location={reload(){this.reloaded=true}};
  evalCode('refreshApp()');
  assert.equal(ctx.window.location.reloaded,true);
