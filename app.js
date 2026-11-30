@@ -267,7 +267,47 @@ async function saveProduct(form){
 }
 
 function options(selected=''){return catalogue().map(p=>`<option value="${esc(p.id)}"${colourStyle(p.id)} ${p.id===selected?'selected':''}>${esc(formatLabel(p))}</option>`).join('')}
-function openStock(id='',mode='receive'){let p=product(id)||PRODUCTS[0];modal(`<form id="stock-form"><div class="field"><label for="stock-product">Product</label><select id="stock-product">${options(p.id)}</select></div><div class="form-grid"><div class="field"><label for="stock-operation">Action</label><select id="stock-operation"><option value="in" ${mode==='receive'?'selected':''}>Receive / add</option><option value="out">Remove / write-off</option><option value="count">Set exact stock count</option></select></div><div class="field"><label for="stock-quantity">Quantity (whole packs)</label><input id="stock-quantity" type="number" min="0" step="1" value="1" required /></div></div><div class="field"><label for="stock-reason">Reason / reference</label><input id="stock-reason" placeholder="e.g. Supplier delivery, stocktake, damaged" maxlength="220" required /></div><div class="notice">Current balance: <strong id="stock-current">${qty(p.id)} ${esc(p.unit)}</strong>All changes will appear in stock history.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Save stock movement</button></div></form>`,mode==='receive'?'Receive stock':'Adjust stock');}
+function pickerContent(p,conversion=false){
+ if(conversion){const c=CONVERSIONS.find(item=>item.source===p.id),target=product(c.target);return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}" alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(p.size)} → ${esc(target.size)}</small></span>`;}
+ return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}" alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(p.size)} · ${qty(p.id)} ${esc(p.unit)} available</small></span>`;
+}
+function productPicker(selected,target,conversion=false){
+ const chosen=product(selected)||PRODUCTS[0];
+ return `<input type="hidden" id="${esc(target)}" class="product-picker-value${conversion?' conversion-source':''}" value="${esc(chosen.id)}" />
+ <button type="button" class="product-picker-trigger" data-action="open-product-picker" data-target="${esc(target)}" data-conversion="${conversion?'true':'false'}" aria-haspopup="dialog" aria-label="Choose product">${pickerContent(chosen,conversion)}<span class="product-picker-chevron" aria-hidden="true">⌄</span></button>`;
+}
+function productPickerItems(target,search='',category='All products',conversion=false){
+ const needle=normaliseOrderText(search);
+ const terms=needle.split(' ').filter(Boolean);
+ const source=conversion?CONVERSIONS.map(c=>product(c.source)):catalogue();
+ const products=source.filter(p=>{
+  const matchesCategory=category==='All products'||p.group===category;
+  const haystack=normaliseOrderText([p.name,p.size,p.group,...(p.nicknames||[])].join(' '));
+  return matchesCategory&&terms.every(term=>haystack.includes(term));
+ });
+ if(!products.length)return '<div class="product-picker-empty">No matching products. Try a shorter search.</div>';
+ return products.map(p=>`<button type="button" class="product-picker-item" data-action="select-product-picker" data-target="${esc(target)}" data-id="${esc(p.id)}" data-conversion="${conversion?'true':'false'}">${pickerContent(p,conversion)}<span class="product-picker-arrow" aria-hidden="true">›</span></button>`).join('');
+}
+function openProductPicker(target,conversion=false){
+ const existing=document.querySelector('[data-product-picker-overlay]');if(existing)existing.remove();
+ const field=document.querySelector('#'+CSS.escape(target));if(!field)return;
+ const selected=product(field.value)||PRODUCTS[0];
+ const categories=['All products',...(conversion?[]:PRODUCT_GROUPS)];
+ const overlay=document.createElement('div');overlay.className='product-picker-shade';overlay.dataset.productPickerOverlay='true';overlay.dataset.target=target;overlay.dataset.conversion=conversion?'true':'false';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Choose product');
+ overlay.innerHTML=`<div class="product-picker-panel"><div class="product-picker-header"><div><p class="eyebrow">PRODUCT SELECTION</p><h2>Choose a product</h2></div><button type="button" class="close-btn" data-action="close-product-picker" aria-label="Close">×</button></div><input class="product-picker-search" data-product-picker-search type="search" placeholder="Search name, pack size or nickname" autocomplete="off" aria-label="Search products"><div class="product-picker-categories">${categories.map(category=>`<button type="button" class="product-picker-category ${category==='All products'?'active':''}" data-picker-category="${esc(category)}">${esc(category)}</button>`).join('')}</div><div class="product-picker-results" data-product-picker-results>${productPickerItems(target,'','All products',conversion)}</div></div>`;
+ document.querySelector('.modal')?.appendChild(overlay);
+ overlay.querySelector('.product-picker-search')?.focus();
+}
+function selectProductPicker(target,id,conversion=false){
+ const field=document.querySelector('#'+CSS.escape(target));if(!field)return;
+ field.value=id;
+ const p=product(id),button=field.parentElement.querySelector('.product-picker-trigger');
+ if(button)button.innerHTML=pickerContent(p,conversion)+'<span class="product-picker-chevron" aria-hidden="true">⌄</span>';
+ document.querySelector('[data-product-picker-overlay]')?.remove();
+ if(target==='stock-product'){const current=document.querySelector('#stock-current');if(current)current.textContent=`${qty(p.id)} ${p.unit}`;}
+ if(target==='transfer-type'){const c=CONVERSIONS.find(item=>item.source===id),preview=document.querySelector('#transfer-preview');if(c&&preview)preview.textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
+}
+function openStock(id='',mode='receive'){let p=product(id)||PRODUCTS[0];modal(`<form id="stock-form"><div class="field"><label>Product</label>${productPicker(p.id,'stock-product')}</div><div class="form-grid"><div class="field"><label for="stock-operation">Action</label><select id="stock-operation"><option value="in" ${mode==='receive'?'selected':''}>Receive / add</option><option value="out" ${mode==='receive'?'':'selected'}>Remove / write-off</option><option value="count">Set exact stock count</option></select></div><div class="field"><label for="stock-quantity">Quantity (whole packs)</label><input id="stock-quantity" type="number" min="0" step="1" value="1" required /></div></div><div class="field"><label for="stock-reason">Reason / reference</label><input id="stock-reason" placeholder="e.g. Supplier delivery, stocktake, damaged" maxlength="220" required /></div><div class="notice">Current balance: <strong id="stock-current">${qty(p.id)} ${esc(p.unit)}</strong>All changes will appear in stock history.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Save stock movement</button></div></form>`,mode==='receive'?'Receive stock':'Adjust stock');}
 function normaliseOrderText(str){
  return String(str||'').toLowerCase().replace(/(\d+)\s*(millilitres?|milliliters?)\b/g,'$1 ml').replace(/(\d+)\s*(litres?|liters?)\b/g,'$1 l').replace(/(\d+)\s*(ml|l|m)\b/g,'$1 $2').replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
 }
@@ -432,7 +472,7 @@ async function capturePastedOrder(raw, source='manual-whatsapp-paste'){
  notify(`Ticket ${ticketId} created instantly — check ${parsed.lines.length} matched product(s).`);
 }
 
-function draftLineHTML(line,i){return `<div class="line-entry"><select aria-label="Product ${i+1}" class="order-product"${colourStyle(line.productId)}>${options(line.productId)}</select><input aria-label="Quantity ${i+1}" class="order-qty" type="number" min="1" max="9999" value="${esc(line.quantity)}" required /><button type="button" class="round-btn" data-action="remove-line" data-index="${i}" title="Remove line">×</button></div>`}
+function draftLineHTML(line,i){return `<div class="line-entry"><div class="order-product-field"><label class="sr-only" for="order-product-${i}">Product ${i+1}</label>${productPicker(line.productId,'order-product-'+i)}</div><input aria-label="Quantity ${i+1}" class="order-qty" type="number" min="1" max="9999" value="${esc(line.quantity)}" required /><button type="button" class="round-btn" data-action="remove-line" data-index="${i}" title="Remove line">×</button></div>`}
 function syncDraft(){const rows=[...document.querySelectorAll('#line-host .line-entry')];if(rows.length)ui.draftLines=rows.map(row=>({productId:row.querySelector('.order-product').value,quantity:Number(row.querySelector('.order-qty').value)}));}
 function redrawLines(){const host=document.querySelector('#line-host');if(host)host.innerHTML=ui.draftLines.map(draftLineHTML).join('')}
 function showOrderMatches(parsed, replaceLines = false){
@@ -549,7 +589,7 @@ async function changeStatus(id,status){const t=data.tickets.find(x=>x.id===id);i
  if(status==='ready'){notify("Ticket marked ready. Open the manager\'s normal WhatsApp draft and tap Send to notify them.");}
  else notify('Ticket updated to '+STATUSES[status]+'.');
 }
-function transferDialog(sourceId){const c=CONVERSIONS.find(x=>x.source===sourceId)||CONVERSIONS[0];modal(`<form id="transfer-form"><div class="field"><label for="transfer-type">Conversion</label><select id="transfer-type">${CONVERSIONS.map(x=>`<option value="${x.source}" ${x.source===c.source?'selected':''}>${esc(formatLabel(product(x.source)))} → ${esc(formatLabel(product(x.target)))}</option>`).join('')}</select></div><div class="field"><label for="transfer-count">Number of full large containers</label><input id="transfer-count" type="number" min="1" step="1" value="1" required /></div><div id="transfer-preview" class="notice">${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers</div><div class="field" style="margin-top:15px"><label for="transfer-reason">Reference / notes</label><input id="transfer-reason" placeholder="e.g. Repack batch or inventory conversion reference" maxlength="220" required /></div><div class="notice warning">Only record a conversion after the stock has genuinely changed pack size. Follow chemical handling and labelling rules.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Record conversion</button></div></form>`,'Convert stock sizes');}
+function transferDialog(sourceId){const c=CONVERSIONS.find(x=>x.source===sourceId)||CONVERSIONS[0];modal(`<form id="transfer-form"><div class="field"><label>Conversion</label>${productPicker(c.source,'transfer-type',true)}</div><div class="field"><label for="transfer-count">Number of full large containers</label><input id="transfer-count" type="number" min="1" step="1" value="1" required /></div><div id="transfer-preview" class="notice">${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers</div><div class="field" style="margin-top:15px"><label for="transfer-reason">Reference / notes</label><input id="transfer-reason" placeholder="e.g. Repack batch or inventory conversion reference" maxlength="220" required /></div><div class="notice warning">Only record a conversion after the stock has genuinely changed pack size. Follow product labels and safety procedures.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Record conversion</button></div></form>`,'Convert stock sizes');}
 function downloadText(filename,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function csvCell(v){let x=String(v??'');if(typeof v!=='number'&&/^[\s]*[=+@\-\t\r]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}
 function csvExport(filename,headers,rows){downloadText(filename,'\ufeff'+[headers,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8')}
@@ -562,7 +602,7 @@ function printTicket(id){const t=data.tickets.find(x=>x.id===id);if(!t)return;co
 document.addEventListener('click',e=>{
  const view=e.target.closest('[data-view]');if(view){navigate(view.dataset.view);return}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
- switch(a){case 'close-modal':closeModal();break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;
+ switch(a){case 'close-modal':closeModal();break;case 'close-product-picker':document.querySelector('[data-product-picker-overlay]')?.remove();break;case 'open-product-picker':openProductPicker(b.dataset.target,b.dataset.conversion==='true');break;case 'select-product-picker':selectProductPicker(b.dataset.target,id,b.dataset.conversion==='true');break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;
  case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;
  case 'new-transfer':transferDialog(b.dataset.source);break;
  case 'order-screenshot':document.querySelector('#order-screenshot')?.click();break;
@@ -582,8 +622,25 @@ document.addEventListener('click',e=>{
  case 'import-backup':document.querySelector('#backup-import').click();break;
  }
 });
+document.addEventListener('click',e=>{
+ const category=e.target.closest('[data-picker-category]');
+ if(!category)return;
+ document.querySelectorAll('[data-picker-category]').forEach(button=>button.classList.toggle('active',button===category));
+ const overlay=category.closest('[data-product-picker-overlay]');
+ const results=overlay?.querySelector('[data-product-picker-results]');
+ const target=overlay?.dataset.target;
+ const conversion=overlay?.dataset.conversion==='true';
+ const search=overlay?.querySelector('[data-product-picker-search]')?.value||'';
+ if(results&&target)results.innerHTML=productPickerItems(target,search,category.dataset.pickerCategory,conversion);
+});
 document.addEventListener('paste',e=>{if(e.target.id!=='quick-paste-message')return;const image=[...(e.clipboardData?.files||[])].find(file=>file.type.startsWith('image/'));if(image){e.preventDefault();captureOrderScreenshot(image);return}const raw=e.clipboardData?.getData('text/plain');if(!raw?.trim())return;e.preventDefault();e.target.value=raw;capturePastedOrder(raw);});
 document.addEventListener('input',e=>{if(e.target.id==='quick-paste-message'&&e.inputType==='insertFromPaste'&&e.target.value.trim()){capturePastedOrder(e.target.value);return}if(e.target.id==='inventory-search'){const start=e.target.selectionStart;ui.search=e.target.value;render();let input=document.querySelector('#inventory-search');input.focus();input.setSelectionRange(start,start)}});
+document.addEventListener('input',e=>{
+ if(!e.target.matches('[data-product-picker-search]'))return;
+ const overlay=e.target.closest('[data-product-picker-overlay]');
+ const results=overlay?.querySelector('[data-product-picker-results]');
+ if(results)results.innerHTML=productPickerItems(overlay.dataset.target,e.target.value,overlay.querySelector('.product-picker-category.active')?.dataset.pickerCategory||'All products',overlay.dataset.conversion==='true');
+});
 document.addEventListener('change',e=>{
  if(e.target.classList.contains('order-product')){
   const colour=productColour(e.target.value);
