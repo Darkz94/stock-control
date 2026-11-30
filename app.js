@@ -12,6 +12,7 @@ const PRODUCTS = [
   {id:'selective-20l',name:'Selective herbicide',size:'20 L container',group:'Chemicals & liquids',unit:'containers',img:'selective-20l.webp',keywords:['selective 20','selective herbicide 20']},
   {id:'selective-5l',name:'Selective herbicide',size:'5 L container',group:'Chemicals & liquids',unit:'containers',img:'selective-5l.webp',keywords:['selective 5','selective herbicide 5']},
   {id:'bleach-5l',name:'Bleach',size:'5 L container',group:'Chemicals & liquids',unit:'containers',img:'bleach-5l.webp',keywords:['bleach','jik']},
+  {id:'bleach-20l',name:'Bleach',size:'20 L container',group:'Chemicals & liquids',unit:'containers',img:'bleach-20l.webp',keywords:['bleach 20','jik 20','20 l bleach']},
   {id:'toilet-paper',name:'Toilet paper',size:'Pack',group:'Cleaning supplies',unit:'packs',img:'toilet-paper.webp',keywords:['toilet paper','toilet paper pack','toilet roll pack','toilet rolls pack','pack of toilet paper','pack of toilet rolls','toilet tissue']},
   {id:'toilet-roll-single',name:'Toilet roll',size:'Single roll',group:'Cleaning supplies',unit:'rolls',img:'toilet-roll-single.webp',keywords:['single toilet roll','single toilet rolls','individual toilet roll','individual toilet rolls','loose toilet roll','loose toilet rolls','toilet rolls','toilet roll','single toilet paper roll','single toilet paper rolls']},
   {id:'black-bags',name:'Black refuse bags',size:'Roll',group:'Cleaning supplies',unit:'rolls',img:'black-bags.webp',keywords:['black refuse bags','black bags','bin bags','refuse bags','garbage bags']},
@@ -72,7 +73,7 @@ const CONVERSIONS=[
 ];
 const STATUSES={review:'Needs review',new:'New request',preparing:'Preparing',ready:'Ready to collect',collected:'Collected',cancelled:'Cancelled'};
 const KEY='stock_control_local_v1';
-const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2}});
+const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[]}});
 const cloud = window.stockCloud;
 let sharedVersion, accessRole, saving = false;
 let data;
@@ -80,16 +81,16 @@ try{const saved=cloud?null:JSON.parse(localStorage.getItem(KEY)||'null');data=va
 const ui={view:'dashboard',category:'All products',search:'',ticketFilter:'All',detail:null,draftLines:[],unmatched:[],captureMeta:{manager:'',phone:'',site:''}};
 const PRODUCT_GROUPS=[...new Set(PRODUCTS.map(item=>item.group))];
 function product(id){
- const item=PRODUCTS.find(entry=>entry.id===id);
+ const item=PRODUCTS.find(entry=>entry.id===id)||data.settings.customProducts?.find(entry=>entry.id===id);
  if(!item)return;
  const edit=data.settings.productEdits?.[id];
  if(!edit)return item;
  return {...item,name:edit.name||item.name,size:edit.size||item.size,group:edit.group||item.group,unit:edit.unit||item.unit,photo:edit.photo,nicknames:Array.isArray(edit.nicknames)?edit.nicknames:[],imageCustomization:edit.imageCustomization||null};
 }
-const catalogue=()=>PRODUCTS.map(item=>product(item.id));
+const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='31';
+const ASSET_VERSION='32';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket)\b/i.test(item.size||'')}
@@ -191,7 +192,7 @@ function dashboard(){
  const pending=data.tickets.filter(t=>['review','new','preparing'].includes(t.status));const ready=data.tickets.filter(t=>t.status==='ready');const low=catalogue().filter(p=>qty(p.id)<=data.settings.lowThreshold);const collected=data.tickets.filter(t=>t.status==='collected');
  return title('OPERATIONS OVERVIEW','Your stock, at a glance','Keep supplies organised and manager requests moving.')+
  `<section class="panel dashboard-quick-actions"><div class="panel-heading"><div><h2>Quick actions</h2><div class="panel-sub">Common stock operations</div></div></div><div class="quick-actions"><button class="quick-action" data-action="new-order"><span>☷</span>New ticket</button><button class="quick-action" data-action="stock-receive"><span>＋</span>Receive stock</button><button class="quick-action" data-view="transfers"><span>⇄</span>Convert stock</button><button class="quick-action" data-view="activity"><span>◷</span>Stock history</button></div></section><div style="height:17px"></div>`+
- `<div class="stats-grid"><div class="stat top"><div class="stat-top">Product variants <span class="stat-icon">▦</span></div><div class="stat-number">${PRODUCTS.length}</div><div class="stat-bottom">Cleaning, garden & maintenance</div></div><div class="stat"><div class="stat-top">Open requests <span class="stat-icon">☷</span></div><div class="stat-number">${pending.length}</div><div class="stat-bottom">New and being prepared</div></div><div class="stat"><div class="stat-top">Ready to collect <span class="stat-icon">✓</span></div><div class="stat-number">${ready.length}</div><div class="stat-bottom">Awaiting handover</div></div><div class="stat"><div class="stat-top">Low / zero stock <span class="stat-icon">!</span></div><div class="stat-number">${low.length}</div><div class="stat-bottom">At or below alert threshold</div></div></div>`+
+ `<div class="stats-grid"><div class="stat top"><div class="stat-top">Product variants <span class="stat-icon">▦</span></div><div class="stat-number">${catalogue().length}</div><div class="stat-bottom">Cleaning, garden & maintenance</div></div><div class="stat"><div class="stat-top">Open requests <span class="stat-icon">☷</span></div><div class="stat-number">${pending.length}</div><div class="stat-bottom">New and being prepared</div></div><div class="stat"><div class="stat-top">Ready to collect <span class="stat-icon">✓</span></div><div class="stat-number">${ready.length}</div><div class="stat-bottom">Awaiting handover</div></div><div class="stat"><div class="stat-top">Low / zero stock <span class="stat-icon">!</span></div><div class="stat-number">${low.length}</div><div class="stat-bottom">At or below alert threshold</div></div></div>`+
  `<div class="two-columns"><section class="panel"><div class="panel-heading"><div><h2>Recent order tickets</h2><div class="panel-sub">Track requests from creation through collection</div></div><button class="heading-link btn tiny" data-view="orders">All tickets →</button></div>${data.tickets.length?`<div class="ticket-list">${data.tickets.slice(0,5).map(ticketRow).join('')}</div>`:`<div class="empty-state"><span class="empty-illustration">☷</span>No orders yet. Create your first manager request to open a ticket.</div>`}</section>
  <aside><div class="notice"><strong>Local prototype mode</strong>Orders and stock are saved in this browser only. Managers cannot see the same live stock yet. Export backups regularly, and do not enter sensitive information until a secure shared backend is connected.</div></aside></div>`;
 }
@@ -199,7 +200,7 @@ function ticketRow(t){return `<button class="ticket-row" style="width:100%;backg
 function inventory(){
  const categories=['All products','Chemicals & liquids','Garden consumables','Cleaning supplies','Tools & equipment'];
  const filtered=catalogue().filter(p=>(ui.category==='All products'||ui.category===p.group)&&`${p.name} ${p.size}`.toLowerCase().includes(ui.search.toLowerCase()));
- return title('STOCK CATALOGUE','Inventory','Each pack size is tracked separately so your stock counts stay accurate.',btn('＋ Receive stock','stock-receive')+btn('⇄ Convert stock','new-transfer')+btn('↓ Export stock CSV','export-stock',''))+
+ return title('STOCK CATALOGUE','Inventory','Each pack size is tracked separately so your stock counts stay accurate.',btn('＋ Add product','add-product')+btn('＋ Receive stock','stock-receive')+btn('⇄ Convert stock','new-transfer')+btn('↓ Export stock CSV','export-stock',''))+
  `<div class="toolbar"><div class="searchbox"><span>⌕</span><input id="inventory-search" placeholder="Search products or pack sizes..." autocomplete="off" value="${esc(ui.search)}" aria-label="Search inventory" /></div><span class="subtitle">${filtered.length} products</span></div>
  <div class="filters">${categories.map(c=>`<button class="filter ${ui.category===c?'active':''}" data-action="category" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="product-grid" id="product-grid">${filtered.map(productCard).join('')}</div>${filtered.length?'':'<div class="empty-state">No products match this search.</div>'}`;
 }
@@ -279,11 +280,68 @@ function updateCustomImagePreview(form){
  const shape=form.querySelector('#product-image-shape');
  const colour=form.querySelector('#product-image-colour');
  if(!preview||!shape||!colour)return;
- const item=PRODUCTS.find(entry=>entry.id===form.dataset.id);if(!item)return;
+ const item=PRODUCTS.find(entry=>entry.id===form.dataset.id)||data.settings.customProducts?.find(entry=>entry.id===form.dataset.id)||{id:form.dataset.id||'new-product',name:'New product',size:'5 L container'};
  const current={...item,name:form.querySelector('#product-name')?.value.trim()||item.name,size:form.querySelector('#product-size')?.value.trim()||item.size};
  preview.src=renderCustomProductImage(current,{shape:shape.value,colour:colour.value});
  preview.classList.toggle('is-disabled',!!enabled&&!enabled.checked);
  shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;
+}
+
+function addProduct(){
+ if(accessRole!=='owner')return;
+ modal(`<form id="new-product-form" data-id="new-product-preview">
+  <div class="notice"><strong>New product starts at zero stock</strong>Choose the wording and pack type carefully. You can add stock afterwards with Receive stock.</div>
+  <div class="form-grid" style="margin-top:16px">
+   <div class="field"><label for="product-name">Product name</label><input id="product-name" maxlength="90" placeholder="e.g. Bleach" required></div>
+   <div class="field"><label for="product-size">Pack size / wording</label><input id="product-size" maxlength="90" placeholder="e.g. 20 L container" required></div>
+   <div class="field"><label for="product-group">Category</label><select id="product-group">${PRODUCT_GROUPS.map(group=>`<option>${esc(group)}</option>`).join('')}</select></div>
+   <div class="field"><label for="product-unit">Stock unit</label><input id="product-unit" maxlength="30" placeholder="e.g. containers" required></div>
+  </div>
+  <div class="field"><label for="product-nicknames">WhatsApp nicknames (optional)</label><textarea id="product-nicknames" maxlength="2000" placeholder="One nickname per line"></textarea><small>These help screenshot and WhatsApp matching recognise manager-specific wording.</small></div>
+  <fieldset class="image-customizer"><legend>Catalogue image</legend>
+   <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" checked> Create a catalogue image from these details</label>
+   <p class="small-muted">Choose the wording, shape, size style and accent colour. You can replace it with a photo later from Edit product.</p>
+   <div class="form-grid image-customizer-fields">
+    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option></select></div>
+    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="#2c8061"></div>
+   </div>
+   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
+  </fieldset>
+  <div class="field"><label for="product-photo">Optional replacement photo</label><input id="product-photo" type="file" accept="image/png,image/jpeg,image/webp"><small>The generated image is used while the catalogue image option is enabled.</small></div>
+  <div class="modal-actions">${btn('Cancel','close-modal','')}<button class="btn primary" type="submit">Add product</button></div>
+ </form>`,'Add product');
+ updateCustomImagePreview(document.querySelector('#new-product-form'));
+}
+
+function newProductId(name,size){
+ const base=normaliseOrderText(`${name} ${size}`).replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'')||'product';
+ let id=`custom-${base}`,n=2;
+ while(product(id))id=`custom-${base}-${n++}`;
+ return id;
+}
+
+async function saveNewProduct(form){
+ if(accessRole!=='owner'||saving||form.inert)return;
+ const field=id=>form.querySelector('#product-'+id);
+ const name=field('name').value.trim(),size=field('size').value.trim(),group=field('group').value,unit=field('unit').value.trim();
+ if(!name||!size||!unit||!PRODUCT_GROUPS.includes(group)){notify('Enter a product name, pack wording, category and stock unit.',true);return}
+ const nicknames=new Map();
+ for(const line of field('nicknames').value.split('\n')){const nickname=line.trim(),key=normaliseOrderText(nickname);if(nickname&&!/[a-z]/.test(key)){notify('Each nickname needs at least one letter.',true);return}if(key&&!nicknames.has(key))nicknames.set(key,nickname)}
+ const id=newProductId(name,size),file=field('photo').files[0],customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
+ const imageCustomization=customEnabled?{shape:/^(?:bucket|container)-(?:small|large)$/.test(form.querySelector('#product-image-shape')?.value||'')?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value)}:null;
+ let photo='';form.inert=true;
+ try{
+  if(file)photo=await productPhoto(file);
+  if(imageCustomization)photo='';
+  if(!imageCustomization&&!photo){notify('Enable the generated catalogue image or choose a replacement photo.',true);return}
+  if(!form.isConnected||saving||accessRole!=='owner')return;
+  const item={id,name,size,group,unit,img:'',keywords:[normaliseOrderText(`${name} ${size}`)],nicknames:[...nicknames.values()],photo,imageCustomization};
+  data.settings.customProducts=[...(data.settings.customProducts||[]),item];
+  data.counts[id]=0;
+  if(cloud)data.movements.unshift({id:crypto.randomUUID?.()||String(Date.now()+Math.random()),at:new Date().toISOString(),productId:id,change:0,kind:'Stock count',reason:'New product added',ticketId:null});
+  if(!(await save()))return;
+  closeModal();render();notify(`${name} · ${size} added at zero stock.`);
+ }catch(error){notify(error.message||'Could not add the product.',true)}finally{form.inert=false}
 }
 
 async function productPhoto(file){
@@ -672,7 +730,7 @@ function printTicket(id){const t=data.tickets.find(x=>x.id===id);if(!t)return;co
 document.addEventListener('click',e=>{
  const view=e.target.closest('[data-view]');if(view){navigate(view.dataset.view);return}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
- switch(a){case 'close-modal':closeModal();break;case 'close-product-picker':document.querySelector('[data-product-picker-overlay]')?.remove();break;case 'open-product-picker':openProductPicker(b.dataset.target,b.dataset.conversion==='true');break;case 'select-product-picker':selectProductPicker(b.dataset.target,id,b.dataset.conversion==='true');break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;
+ switch(a){case 'close-modal':closeModal();break;case 'close-product-picker':document.querySelector('[data-product-picker-overlay]')?.remove();break;case 'open-product-picker':openProductPicker(b.dataset.target,b.dataset.conversion==='true');break;case 'select-product-picker':selectProductPicker(b.dataset.target,id,b.dataset.conversion==='true');break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;case 'add-product':addProduct();break;
  case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;
  case 'new-transfer':transferDialog(b.dataset.source);break;
  case 'order-screenshot':document.querySelector('#order-screenshot')?.click();break;
@@ -712,7 +770,7 @@ document.addEventListener('input',e=>{
  if(results)results.innerHTML=productPickerItems(overlay.dataset.target,e.target.value,overlay.querySelector('.product-picker-category.active')?.dataset.pickerCategory||'All products',overlay.dataset.conversion==='true');
 });
 document.addEventListener('input',e=>{
- const form=e.target.closest('#product-form');
+ const form=e.target.closest('#product-form,#new-product-form');
  if(form&&['product-name','product-size','product-image-colour'].includes(e.target.id))updateCustomImagePreview(form);
 });
 document.addEventListener('change',e=>{
@@ -725,11 +783,12 @@ document.addEventListener('change',e=>{
  if(e.target.id==='order-screenshot'){const file=e.target.files?.[0];e.target.value='';if(file)captureOrderScreenshot(file);return}
  if(e.target.id==='stock-product'){let p=product(e.target.value);document.querySelector('#stock-current').textContent=`${qty(p.id)} ${p.unit}`;}
  if(e.target.id==='transfer-type'){let c=CONVERSIONS.find(x=>x.source===e.target.value);document.querySelector('#transfer-preview').textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
- const productForm=e.target.closest('#product-form');
+ const productForm=e.target.closest('#product-form,#new-product-form');
  if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}
+ if(e.target.id==='new-product-form'){e.preventDefault();await saveNewProduct(e.target);return;}
  if(!['stock-form','order-form','transfer-form','settings-form','review-ticket-form'].includes(e.target.id))return;e.preventDefault();const form=e.target.id;
  if(form==='review-ticket-form'){
   syncDraft();const id=document.querySelector('#review-ticket-id').value;const t=data.tickets.find(x=>x.id===id);
