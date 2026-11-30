@@ -103,5 +103,9 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
  assert.match(dashboardHtml,/class="actions"><\/div><\/div><section class="panel dashboard-quick-actions"/);
  assert.ok(dashboardHtml.indexOf('dashboard-quick-actions')<dashboardHtml.indexOf('stats-grid'));
  console.log('PASS: dashboard quick actions are placed above the overview stats');
+ ctx.window.location={reload(){this.reloaded=true}};
+ evalCode('refreshApp()');
+ assert.equal(ctx.window.location.reloaded,true);
+ console.log('PASS: refresh control performs a full app reload');
 
 })().catch(error=>{console.error(error);process.exitCode=1});

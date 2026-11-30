@@ -753,21 +753,17 @@ async function openWorkspace() {
   await openSharedScreenshot();
 }
 
+function refreshApp(){
+  if(saving)return;
+  window.location.reload();
+}
+
 if (cloud) {
   document.querySelector('#sign-out').addEventListener('click', async () => {
     if (saving) return;
     try { await cloud.signOut(); } finally { showSignIn(); }
   });
-  document.querySelector('#refresh-stock').addEventListener('click', async event => {
-    if (saving) return;
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      const shared = await cloud.read();
-      if (!saving && accessRole && shared.version >= sharedVersion) { applySharedState(shared); render(); }
-    } catch (error) { notify(error.message, true); }
-    finally { button.disabled = false; }
-  });
+  document.querySelector('#refresh-stock').addEventListener('click', refreshApp);
   if (cloud.restore()) openWorkspace().catch(error => showSignIn(error.message));
   else showSignIn();
 } else render();
