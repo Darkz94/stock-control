@@ -13,6 +13,9 @@ vm.createContext(ctx);vm.runInContext(fs.readFileSync(require('path').join(__dir
 const evalCode=code=>vm.runInContext(code,ctx);
 assert.equal(evalCode('PRODUCTS.length'),37);
 assert.equal(evalCode('CONVERSIONS.length'),4);
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Selective herbicide','bottle-1l',120)"))),['SELECTIVE','HERBICIDE']);
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Two-stroke oil','bottle-500ml',120)"))),['TWO-STROKE','OIL']);
+assert.deepEqual(JSON.parse(JSON.stringify(evalCode("customImageNameLines(null,'Selective herbicide','bottle-1l',120)"))),['SELECTIVE','HERBICIDE']);
 assert.deepEqual(JSON.parse(JSON.stringify(evalCode(`parseWhatsApp('2 x Pine gel 5 L\\n1 x Two-stroke oil 500 ml\\n3 x Black bags').lines`))),[
  {productId:'pine-gel-5l',quantity:2},{productId:'two-stroke-500ml',quantity:1},{productId:'black-bags',quantity:3}]);
 assert.equal(evalCode("parseWhatsApp('Please send the equipment').unmatched.length"),1);
