@@ -1,5 +1,5 @@
 {
-  "name": "Stock Control \u2014 Operations Desk",
+  "name": "Stock Control — Operations Desk",
   "short_name": "Stock Control",
   "description": "Stock orders and inventory tracker",
   "start_url": "./index.html",
@@ -26,6 +26,9 @@
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
       "files": [
         {
           "name": "screenshot",

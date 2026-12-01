@@ -12,7 +12,7 @@ The app includes 28 independently tracked items and pack sizes. The Cleaning sup
 - Inventory catalogue with photographs, category filters, search, and per-product counts.
 - Receive stock, write off stock, or set an exact count, with a dated movement log.
 - Four optional **pack-size stock conversions** (20 L → 500 ml, 20 L → 5 L, 20 L → 1 L and 20 L → 5 L). These are *inventory transactions*, not chemical handling instructions.
-- **Instant WhatsApp paste:** pasting a manager’s message on the Order Tickets screen immediately creates a numbered ticket, without pressing Create Ticket. The saved ticket enters **Needs review** and retains the original message, parsed products, and any unmatched text. Manager, products and quantities can be corrected and confirmed on the same ticket.
+- **WhatsApp share-to-ticket:** share a WhatsApp message to the installed Stock Control app on Android to create a numbered ticket immediately; shared screenshots use OCR. Tickets enter **Needs review**. Text tickets retain the original message, matched products and unmatched lines so the manager, products and quantities can be checked or corrected before confirming. Manual paste and screenshot upload remain available.
 - Manual manager ticket creation, best-effort line parser, duplicate line consolidation, and ticket IDs. A recent identical pasted message is deduplicated.
 - Statuses: **New → Preparing → Ready to collect → Collected**, with cancellations for active tickets.
 - Stock deducted **when marked Collected**, not merely when an order is prepared. Prevents deductions that would make stock negative.
@@ -55,7 +55,7 @@ Regular WhatsApp remains the channel for staff orders and operator replies. See 
 - `styles.css` — mobile-first interface
 - `app.js` — stock catalogue, tickets, conversions, parser, WhatsApp drafts, exports
 - `assets/*.webp` — individual product images, generated for this project
-- `manifest.webmanifest`, `sw.js`, `icon.svg` — PWA installation and offline asset caching
+- `manifest.webmanifest`, `sw.js`, `icon.svg` — PWA installation, Android share-to-ticket intake and offline asset caching
 - `docs/WHATSAPP_INTEGRATION.md` — normal WhatsApp workflow and Firebase-backed in-app ordering alternative
 
 ## Data/stock rules
