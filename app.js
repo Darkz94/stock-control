@@ -91,7 +91,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='55';
+const ASSET_VERSION='56';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -483,11 +483,11 @@ function parseWhatsApp(raw){
  const found=new Map(),unmatched=[];
  const builtInAliases={
   'two-stroke-500ml':['oil'],
-  'two-stroke-20l':['oil'],
-  'nylon-line':['gut'],
+    'nylon-line':['gut'],
   'non-selective-1l':['liter non selective','litre non selective','non selective liter','non selective litre','1 l non selective','non selective 1 l']
  };
- const ordered=catalogue().map(p=>({
+ const managerPackAllowed=p=>{const size=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*l\b/i);return !size||Number(size[1].replace(',','.'))<=5;};
+ const ordered=catalogue().filter(managerPackAllowed).map(p=>({
   ...p,
   finds:[formatLabel(p),p.name,...p.keywords].map(normaliseOrderText),
   aliases:[...(p.nicknames||[]),...(builtInAliases[p.id]||[])].map(normaliseOrderText).filter(Boolean)

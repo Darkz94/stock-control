@@ -107,3 +107,5 @@
 .image-font-size-field input[type=range]{width:100%;accent-color:var(--accent)}
 .product-custom-preview{display:block;width:150px;height:150px;object-fit:contain;background:#fff;border:1px solid #e2ebe5;border-radius:10px;margin:3px auto 0;transition:opacity .15s ease}
 .product-custom-preview.is-disabled{opacity:.42}
+
+.searchbox input{padding-left:40px}
