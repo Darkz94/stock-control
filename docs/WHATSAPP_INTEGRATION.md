@@ -5,8 +5,9 @@ This project uses **ordinary WhatsApp Messenger**, not WhatsApp Business or the 
 ## What is possible
 
 - A manager messages the stock controller using their usual WhatsApp.
-- The stock controller copies the manager's message and pastes it into **Order tickets → Quick WhatsApp Paste**.
-- Pasting triggers an **immediately saved, numbered ticket** in **Needs review**. The original message is preserved; matched catalogue products and any unmatched lines are shown.
+- On Android, the stock controller can use WhatsApp's **Share/Forward** action and choose the installed **Stock Control** app. Shared text opens the app and creates an **immediately saved, numbered ticket** in **Needs review**. The original message is preserved; matched catalogue products and unmatched lines are shown.
+- A shared screenshot is read with OCR and creates a review ticket. Manual paste and screenshot upload remain available as fallbacks.
+- Install or update Stock Control from its HTTPS site using the browser's **Add to Home screen / Install app** option. Open it once while online after an update so Android registers the updated share target. Then choose Stock Control from WhatsApp's share sheet.
 - The controller opens **Review and confirm ticket** to check the manager, site, items, pack sizes and quantities. They can add or correct lines.
 - The ticket then progresses **New request → Preparing → Ready to collect → Collected**, with collection debiting actual stock once.
 - The controller taps **Open WhatsApp: ready notice** to open a prefilled message in their usual WhatsApp chat. **They must review and tap Send**.
