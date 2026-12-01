@@ -108,6 +108,13 @@ console.log('PASS: catalogue and images, message parser, WhatsApp numbers, singl
   assert.deepEqual(renderedText.slice(0,2).map(line=>line.text),['SELECTIVE','HERBICIDE'],`${shape} renderer must draw label words on separate lines`);
   assert.equal(renderedText[2].text,'1 L');
  }
+ for(const [shape,size,labelBottom] of [['bucket-small','5 L bucket',250],['bucket-large','20 L bucket',260]]){
+  renderedText.length=0;
+  await evalCode(`renderCustomProductImage({id:'pine-gel-test',name:'Pine gel',size:${JSON.stringify(size)}},{shape:${JSON.stringify(shape)},colour:'#328448',labelText:'Pine Gel',fontSize:20})`);
+  const pack=renderedText.find(line=>line.text===(shape==='bucket-small'?'5 L':'20 L'));
+  assert.ok(pack,`${shape} keeps its litre text`);
+  assert.ok(pack.y<labelBottom,`${shape} litre text sits above the accent stripe (y=${pack.y})`);
+ }
  console.log('PASS: generated image renderer separates product words for every container, bucket and bottle template');
  const conversionMovementCount=evalCode('data.movements.length');
  await evalCode("removeConversion('preset-0')");

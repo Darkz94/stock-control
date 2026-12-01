@@ -91,7 +91,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='51';
+const ASSET_VERSION='52';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -124,7 +124,10 @@ function renderCustomProductImage(item,config={}){
     for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const brightness=(.299*r+.587*g+.114*b)/160;pixels.data[i]=Math.min(255,Math.round(target[0]*brightness));pixels.data[i+1]=Math.min(255,Math.round(target[1]*brightness));pixels.data[i+2]=Math.min(255,Math.round(target[2]*brightness))}}
     ctx.putImageData(pixels,0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
-   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4};
+   // Keep bucket wording in the clear white area above the printed accent band.
+   // The earlier lower centre let the pack-size baseline overlap that band and
+   // clip the litres (especially in the compact picker thumbnails).
+   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.52,max:.5,height:.22,size:19,lines:4}:{cx:.5,cy:.52,max:.5,height:.22,size:20,lines:4};
    const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=Math.min(100,Math.max(20,Number(config.fontSize)||profile.size)),nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;const labelText=String(config.labelText||item.name||'PRODUCT').trim()||'PRODUCT';
    for(;fontSize>=12;fontSize--){
     ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,labelText,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(14,Math.round(Math.min(fontSize*1.25,profile.size*1.6)));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
@@ -135,7 +138,7 @@ function renderCustomProductImage(item,config={}){
    ctx.save();ctx.beginPath();ctx.rect(labelX,labelY,labelWidth,labelHeight);ctx.clip();
    ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;
    let y=drawY+drawH*profile.cy-totalHeight/2+nameLineHeight/2;for(const line of nameLines){ctx.fillText(line,drawX+drawW*profile.cx,y,maxWidth);y+=nameLineHeight}
-   ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y+packLineHeight/2,maxWidth);ctx.restore();
+   ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y-nameLineHeight/2+packLineHeight/2,maxWidth);ctx.restore();
    resolve(canvas.toDataURL('image/webp',.9));
   };source.onerror=()=>reject(new Error('Could not load the product image template'));source.src=customTemplateSource(item,config);
  });
