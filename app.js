@@ -58,48 +58,6 @@ const PRODUCT_COLOURS = {
   'hth-clear4weeks-12kg': '#303692',
   'black-sanitiser': '#30383f'
 };
-const IMAGE_COLOUR_PALETTE=[
- {name:'Stock green',value:'#2c8061'},
- {name:'Pine green',value:'#328448'},
- {name:'Forest green',value:'#246b3b'},
- {name:'Leaf green',value:'#336522'},
- {name:'Olive',value:'#779238'},
- {name:'Mint',value:'#66a88a'},
- {name:'Teal',value:'#087b77'},
- {name:'Petrol blue',value:'#14637c'},
- {name:'Turquoise',value:'#19a89e'},
- {name:'Sky blue',value:'#3187c9'},
- {name:'Deep blue',value:'#194d9e'},
- {name:'Indigo',value:'#333e79'},
- {name:'Navy',value:'#303692'},
- {name:'Slate blue',value:'#59647a'},
- {name:'Violet',value:'#7437aa'},
- {name:'Purple',value:'#733389'},
- {name:'Lavender',value:'#9c73c7'},
- {name:'Berry',value:'#b93470'},
- {name:'Rose',value:'#d86e92'},
- {name:'Burgundy',value:'#79243b'},
- {name:'Red',value:'#c73535'},
- {name:'Coral',value:'#df6b4c'},
- {name:'Bleach orange',value:'#cf591e'},
- {name:'Bright orange',value:'#f28c28'},
- {name:'Amber',value:'#bd8300'},
- {name:'Golden yellow',value:'#e0ae19'},
- {name:'Charcoal',value:'#30383f'},
- {name:'Graphite',value:'#454b55'},
- {name:'Brown',value:'#8b5a3c'}
-];
-function paletteColourFor(value){
- const exact=IMAGE_COLOUR_PALETTE.find(item=>item.value.toLowerCase()===String(value||'').toLowerCase());
- if(exact)return exact.value;
- const rgb=validImageColour(value||'#2c8061').slice(1).match(/../g).map(v=>parseInt(v,16));
- return IMAGE_COLOUR_PALETTE.reduce((best,item)=>{const next=item.value.slice(1).match(/../g).map(v=>parseInt(v,16)),distance=rgb.reduce((sum,channel,index)=>sum+(channel-next[index])**2,0);return distance<best.distance?{value:item.value,distance}:best},{value:IMAGE_COLOUR_PALETTE[0].value,distance:Infinity}).value;
-}
-function imageColourPalette(value){
- const selected=paletteColourFor(value);
- const selectedName=IMAGE_COLOUR_PALETTE.find(item=>item.value===selected)?.name||'Stock green';
- return `<input id="product-image-colour" type="hidden" value="${selected}"><div class="image-colour-palette" role="radiogroup" aria-label="Accent colour">${IMAGE_COLOUR_PALETTE.map(item=>`<button type="button" class="image-colour-swatch ${item.value===selected?'selected':''}" role="radio" aria-checked="${item.value===selected}" aria-label="${esc(item.name)}" title="${esc(item.name)}" data-image-colour="${item.value}" data-image-colour-name="${esc(item.name)}" style="--swatch-colour:${item.value}"><span aria-hidden="true">${item.value===selected?'✓':''}</span></button>`).join('')}</div><small id="product-image-colour-name" class="image-colour-selected" aria-live="polite">Selected: ${esc(selectedName)}</small>`;
-}
 function productColour(id) {
   return PRODUCT_COLOURS[id?.replace(/-\d+(?:ml|l)$/, '')];
 }
@@ -113,6 +71,7 @@ const CONVERSIONS=[
   {source:'non-selective-20l',target:'non-selective-1l',ratio:20},
   {source:'selective-20l',target:'selective-5l',ratio:4}
 ];
+const BUILT_IN_CONVERSIONS=CONVERSIONS.map((item,index)=>({...item,id:`preset-${index}`,custom:false}));
 const STATUSES={review:'Needs review',new:'New request',preparing:'Preparing',ready:'Ready to collect',collected:'Collected',cancelled:'Cancelled'};
 const KEY='stock_control_local_v1';
 const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[]}});
@@ -132,18 +91,15 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='47';
+const ASSET_VERSION='48';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
 function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||''))?String(value):'#2c8061'}
 function defaultImageShape(item){const size=String(item?.size||'').toLowerCase();if(/\bbottle\b/.test(size)){const ml=size.match(/(\d+(?:[.,]\d+)?)\s*ml\b/);return ml&&Number(ml[1].replace(',','.'))<=500?'bottle-500ml':'bottle-1l'}const kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
 function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
-function displayPackSize(size){return String(size||'').replace(/\b(?:plastic\s+)?(?:container|bucket|bottle)\b/ig,'').replace(/\s{2,}/g,' ').replace(/\s+([,;])/g,'$1').replace(/^[\s,;–—-]+|[\s,;–—-]+$/g,'').trim()}
-function customImageProfile(shape){return shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:20,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:20,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:20,lines:4}:shape==='bucket-small'?{cx:.5,cy:.515,max:.5,height:.25,size:20,lines:3}:shape==='bucket-large'?{cx:.5,cy:.515,max:.5,height:.27,size:20,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4}}
-function recolourAccentPixels(pixels,colour){const target=validImageColour(colour).slice(1).match(/../g).map(v=>parseInt(v,16));for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const sourceLuma=.299*r+.587*g+.114*b,shade=Math.min(1,sourceLuma/116);pixels.data[i]=Math.round(target[0]*shade);pixels.data[i+1]=Math.round(target[1]*shade);pixels.data[i+2]=Math.round(target[2]*shade)}}return pixels}
 function wrapCanvasText(ctx,text,maxWidth){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(!line||ctx.measureText(next).width<=maxWidth){line=next;continue}lines.push(line);line=word}if(line)lines.push(line);return lines.length?lines:['PRODUCT']}
-function customImageNameLines(ctx,name,shape,maxWidth){const requested=String(name||'PRODUCT').normalize('NFKC').split(/\r?\n/),lines=[];for(const explicitLine of requested){const words=explicitLine.trim().split(/[\s\u200b]+/u).filter(Boolean).map(word=>word.toUpperCase());let line='';for(const word of words){const next=line?`${line} ${word}`:word;if(line&&ctx?.measureText&&ctx.measureText(next).width>maxWidth){lines.push(line);line=word}else line=next}if(line)lines.push(line)}return lines.length?lines:['PRODUCT']}
+function customImageNameLines(ctx,name,shape,maxWidth){const words=String(name||'PRODUCT').normalize('NFKC').trim().split(/[\s\u200b]+/u).filter(Boolean).map(word=>word.toUpperCase());return words.length?words:['PRODUCT']}
 const CUSTOM_IMAGE_TEMPLATES={
  'container-small':'custom-template-container-small.webp',
  'container-large':'custom-template-container-large.webp',
@@ -156,7 +112,7 @@ function normalisedImageShape(item,raw){const value=String(raw||defaultImageShap
 function customTemplateSource(item,config={}){return './assets/'+CUSTOM_IMAGE_TEMPLATES[normalisedImageShape(item,config.shape)]+'?v='+ASSET_VERSION}
 function renderCustomProductImage(item,config={}){
  if(typeof document==='undefined'||!document.createElement||typeof Image==='undefined')return Promise.resolve('');
- const shape=normalisedImageShape(item,config.shape),colour=validImageColour(config.colour||productColour(item.id)||'#2c8061');
+ const shape=normalisedImageShape(item,config),colour=validImageColour(config.colour||productColour(item.id)||'#2c8061');
  return new Promise((resolve,reject)=>{
   const source=new Image();source.onload=()=>{
    const canvas=document.createElement('canvas');canvas.width=canvas.height=400;const ctx=canvas.getContext('2d');if(!ctx){reject(new Error('Canvas preview unavailable'));return}
@@ -164,20 +120,22 @@ function renderCustomProductImage(item,config={}){
    const scale=Math.min(400/source.naturalWidth,400/source.naturalHeight),drawW=source.naturalWidth*scale,drawH=source.naturalHeight*scale,drawX=(400-drawW)/2,drawY=(400-drawH)/2;
    ctx.drawImage(source,drawX,drawY,drawW,drawH);
    try{
-    ctx.putImageData(recolourAccentPixels(ctx.getImageData(0,0,400,400),colour),0,0);
+    const pixels=ctx.getImageData(0,0,400,400),target=colour.slice(1).match(/../g).map(v=>parseInt(v,16));
+    for(let i=0;i<pixels.data.length;i+=4){const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];if(r<100&&g>100&&b>80&&g>r*1.3&&b>r*1.2){const brightness=(.299*r+.587*g+.114*b)/160;pixels.data[i]=Math.min(255,Math.round(target[0]*brightness));pixels.data[i+1]=Math.min(255,Math.round(target[1]*brightness));pixels.data[i+2]=Math.min(255,Math.round(target[2]*brightness))}}
+    ctx.putImageData(pixels,0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
-   const profile=customImageProfile(shape);
-   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),labelText=config.labelText||item.name,nameSpacing=shape.startsWith('bottle')?1.5:1.2;let fontSize=Math.max(20,Math.min(100,Number(config.fontSize)||profile.size)),nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
-   for(;fontSize>=20;fontSize--){
-    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,labelText,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(16,Math.round(fontSize*1.1));packLineHeight=packFontSize*1.08;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
+   const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4};
+   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=profile.size,nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
+   for(;fontSize>=12;fontSize--){
+    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,item.name,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
     const namesFit=nameLines.length<=profile.lines;totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&totalHeight<=maxHeight)break;
    }
-   if(fontSize<20)fontSize=20;
+   if(fontSize<12)fontSize=12;
    const labelX=drawX+drawW*(profile.cx-profile.max/2),labelY=drawY+drawH*(profile.cy-profile.height/2),labelWidth=drawW*profile.max,labelHeight=drawH*profile.height;
    ctx.save();ctx.beginPath();ctx.rect(labelX,labelY,labelWidth,labelHeight);ctx.clip();
    ctx.fillStyle='#18382f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;
    let y=drawY+drawH*profile.cy-totalHeight/2+nameLineHeight/2;for(const line of nameLines){ctx.fillText(line,drawX+drawW*profile.cx,y,maxWidth);y+=nameLineHeight}
-   ctx.font=`900 ${packFontSize}px Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y-nameLineHeight/2+packLineHeight/2,maxWidth);ctx.restore();
+   ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;ctx.fillText(packText,drawX+drawW*profile.cx,y+packLineHeight/2,maxWidth);ctx.restore();
    resolve(canvas.toDataURL('image/webp',.9));
   };source.onerror=()=>reject(new Error('Could not load the product image template'));source.src=customTemplateSource(item,config);
  });
@@ -193,7 +151,7 @@ function hydrateCustomProductImages(){document.querySelectorAll('[data-custom-im
 const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 const dateFmt=iso=>new Date(iso).toLocaleString('en-ZA',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const qty=id=>Number(data.counts[id]||0);
-const formatLabel=p=>p.name+' — '+displayPackSize(p.size);
+const formatLabel=p=>p.name+' — '+p.size;
 const statusBadge=s=>`<span class="pill ${esc(s)}">${esc(STATUSES[s]||s)}</span>`;
 const title=(eyebrow,heading,description,buttons='')=>`<div class="page-title"><div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(heading)}</h1><p class="subtitle">${esc(description)}</p></div><div class="actions">${buttons}</div></div>`;
 const btn=(text,action,style='primary',extra='')=>`<button type="button" class="btn ${style}" data-action="${esc(action)}" ${extra}>${text}</button>`;
@@ -259,11 +217,11 @@ function ticketRow(t){return `<button class="ticket-row" style="width:100%;backg
 function inventory(){
  const categories=['All products','Chemicals & liquids','Garden consumables','Cleaning supplies','Tools & equipment'];
  const filtered=catalogue().filter(p=>(ui.category==='All products'||ui.category===p.group)&&`${p.name} ${p.size}`.toLowerCase().includes(ui.search.toLowerCase()));
- return title('STOCK CATALOGUE','Inventory','Each pack size is tracked separately so your stock counts stay accurate.',btn('＋ Add product','add-product')+btn('＋ Receive stock','stock-receive')+btn('⇄ Convert stock','new-transfer')+btn('↓ Export stock CSV','export-stock',''))+
+ return title('STOCK CATALOGUE','Inventory','Each pack size is tracked separately so your stock counts stay accurate.',btn('＋ Add product','add-product')+btn('＋ Receive stock','stock-receive')+btn('⇄ Convert stock','open-conversions')+btn('↓ Export stock CSV','export-stock',''))+
  `<div class="toolbar"><div class="searchbox"><span>⌕</span><input id="inventory-search" placeholder="Search products or pack sizes..." autocomplete="off" value="${esc(ui.search)}" aria-label="Search inventory" /></div><span class="subtitle">${filtered.length} products</span></div>
  <div class="filters">${categories.map(c=>`<button class="filter ${ui.category===c?'active':''}" data-action="category" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="product-grid" id="product-grid">${filtered.map(productCard).join('')}</div>${filtered.length?'':'<div class="empty-state">No products match this search.</div>'}`;
 }
-function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}"${customImageData(p)} alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(displayPackSize(p.size))}</div><div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${n}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
+function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}"${customImageData(p)} alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(p.size)}</div><div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${n}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
 function orders(){
  const tks=ui.ticketFilter==='All'?data.tickets:data.tickets.filter(t=>t.status===ui.ticketFilter);
  return title('MANAGER REQUESTS','Order tickets','Paste a normal WhatsApp message and a ticket is created immediately.',btn('＋ Manual order','new-order'))+
@@ -287,10 +245,12 @@ function orders(){
  <section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Ticket</th><th>Manager / site</th><th>Items</th><th>Created</th><th>Status</th><th></th></tr></thead><tbody>${tks.map(t=>`<tr><td><strong>${esc(t.id)}</strong></td><td><strong>${esc(t.manager)}</strong><span class="small-muted">${esc(t.site||'No site supplied')}</span></td><td>${t.lines.length} products</td><td>${esc(dateFmt(t.createdAt))}</td><td>${statusBadge(t.status)}</td><td><button class="btn tiny" data-action="ticket-detail" data-id="${esc(t.id)}">View ›</button></td></tr>`).join('')}</tbody></table></div>${!tks.length?'<div class="empty-state">No tickets in this category.</div>':''}</section>`;
 }
 
-function transfers(){return title('PACK SIZE CONVERSIONS','Stock conversions','Record stock moving from larger containers into smaller product sizes.',btn('⇄ Record conversion','new-transfer'))+
- `<div class="notice warning"><strong>Important safety note</strong>This screen records inventory conversions; it is not a procedure for physically handling or repackaging chemicals. Follow product labels, applicable safety procedures and required container labelling.</div><div style="height:18px"></div><div class="product-grid">${CONVERSIONS.map(c=>{let a=product(c.source),b=product(c.target);return `<section class="panel" style="padding:14px"><div style="display:flex;align-items:center;gap:8px"><img src="${esc(img(a.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /><span style="font-size:23px;color:var(--accent)">→</span><img src="${esc(img(b.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /></div><strong style="font-size:13px">${esc(a.name)}</strong><p class="small-muted">1 × ${esc(displayPackSize(a.size))} = ${c.ratio} × ${esc(displayPackSize(b.size))}</p><p class="small-muted">Available bulk: ${qty(a.id)} · Small: ${qty(b.id)}</p><button class="btn tiny" data-action="new-transfer" data-source="${esc(a.id)}" style="margin-top:13px">Convert stock</button></section>`}).join('')}</div>`}
+function allConversions(){return [...BUILT_IN_CONVERSIONS,...(data.settings.customConversions||[]).filter(c=>c&&typeof c.id==='string'&&product(c.source)&&product(c.target)&&c.source!==c.target&&Number.isSafeInteger(c.ratio)&&c.ratio>0)]}
+function conversionById(id){return allConversions().find(item=>item.id===id)}
+function transfers(){const conversions=allConversions();return title('PACK SIZE CONVERSIONS','Stock conversions','Set up product-to-product pack ratios, then record stock moving between pack sizes.',accessRole==='owner'?btn('＋ Add conversion','add-conversion'):'')+
+ `<div class="notice warning"><strong>Important safety note</strong>This screen records inventory conversions; it is not a procedure for physically handling or repackaging chemicals. Follow product labels, applicable safety procedures and required container labelling.</div><div style="height:18px"></div><div class="product-grid">${conversions.map(c=>{let a=product(c.source),b=product(c.target);return `<section class="panel" style="padding:14px"><div style="display:flex;align-items:center;gap:8px"><img src="${esc(img(a.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /><span style="font-size:23px;color:var(--accent)">→</span><img src="${esc(img(b.id))}" alt="" style="width:38%;max-height:100px;object-fit:contain" /></div><strong style="font-size:13px">${esc(a.name)}</strong><p class="small-muted">1 × ${esc(a.size)} = ${c.ratio} × ${esc(b.size)}</p><p class="small-muted">Available source: ${qty(a.id)} ${esc(a.unit)} · Result stock: ${qty(b.id)} ${esc(b.unit)}</p><div class="product-actions" style="margin-top:13px"><button class="btn tiny" data-action="new-transfer" data-conversion="${esc(c.id)}">Convert stock</button>${c.custom&&accessRole==='owner'?`<button class="btn tiny" data-action="remove-conversion" data-id="${esc(c.id)}">Remove rule</button>`:''}</div></section>`}).join('')||'<div class="empty-state">No conversions yet. Add a source product, result product and pack ratio to get started.</div>'}</div>`}
 function activity(){return title('AUDIT TRAIL','Stock movement history','Every received, adjusted, converted and collected item is recorded.',btn('↓ Export history CSV','export-history',''))+
- `<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Reason / ticket</th></tr></thead><tbody>${data.movements.map(m=>`<tr><td>${esc(dateFmt(m.at))}</td><td><strong>${esc(product(m.productId)?.name||m.productId)}</strong><span class="small-muted">${esc(displayPackSize(product(m.productId)?.size||''))}</span></td><td><span class="activity-badge ${m.change<0?'out':''}">${m.change>0?'+':''}${esc(m.change)} ${esc(product(m.productId)?.unit||'')}</span></td><td>${esc(m.reason+(m.actor?' · '+(m.actor==='owner'?'Order operator':'Stock editor'):''))}${m.ticketId?`<span class="small-muted">${esc(m.ticketId)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>${!data.movements.length?'<div class="empty-state">No stock movements recorded yet.</div>':''}</section>`}
+ `<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Reason / ticket</th></tr></thead><tbody>${data.movements.map(m=>`<tr><td>${esc(dateFmt(m.at))}</td><td><strong>${esc(product(m.productId)?.name||m.productId)}</strong><span class="small-muted">${esc(product(m.productId)?.size||'')}</span></td><td><span class="activity-badge ${m.change<0?'out':''}">${m.change>0?'+':''}${esc(m.change)} ${esc(product(m.productId)?.unit||'')}</span></td><td>${esc(m.reason+(m.actor?' · '+(m.actor==='owner'?'Order operator':'Stock editor'):''))}${m.ticketId?`<span class="small-muted">${esc(m.ticketId)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>${!data.movements.length?'<div class="empty-state">No stock movements recorded yet.</div>':''}</section>`}
 function settings(){return title('PREFERENCES & DATA','Settings & backups','Use your normal WhatsApp number and safeguard your local records.')+
  `<div class="settings-grid"><section class="panel"><div class="panel-heading"><h2>Business details</h2></div><form id="settings-form"><div class="field"><label for="company">Business / department name</label><input id="company" value="${esc(data.settings.company)}" maxlength="90" required /></div><div class="field"><label for="business-number">My regular WhatsApp number (optional)</label><input id="business-number" value="${esc(data.settings.businessWhatsApp)}" placeholder="e.g. +27 82 123 4567" inputmode="tel" /><small>Used only to open a prefilled WhatsApp chat for your own ticket copy; no Business account or API is needed. You must tap Send manually.</small></div><div class="field"><label for="low-threshold">Low stock alert at or below</label><input id="low-threshold" type="number" min="0" max="99999" step="1" value="${data.settings.lowThreshold}" required /></div><button class="btn primary" type="submit">Save settings</button></form></section>
  <section class="panel"><div class="panel-heading"><h2>Backup & reporting</h2></div><p class="subtitle">Because this version saves to one browser, a downloaded backup is essential. Importing a backup replaces all local records.</p><div class="layout-stack" style="margin-top:22px">${btn('↓ Download full JSON backup','export-backup','dark')}${btn('↑ Restore a JSON backup','import-backup','')}${btn('↓ Export ticket CSV','export-orders','')}${btn('↓ Export stock CSV','export-stock','')}</div></section></div><div style="height:18px"></div><div class="notice warning"><strong>Before daily business use</strong>This public prototype has no staff sign-in or secure shared database. Ordinary WhatsApp cannot automatically import orders or send replies. The WhatsApp buttons only prepare messages for a person to check and send. Make the production app private and add authentication and server-side permissions before storing real manager phone numbers or deploying to a team.</div>`}
@@ -305,12 +265,10 @@ function editProduct(id){
  const imageShape=normalisedImageShape(item,custom.shape);
  const customImageSection=canCustomizeProductImage(item)?`<fieldset class="image-customizer"><legend>Catalogue image</legend>
   <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" ${item.imageCustomization?'checked':''}> Customize the product image label</label>
-  <p class="small-muted">The pack size updates from the product details. Set the label wording and line breaks here; this applies to containers, buckets and bottles.</p>
+  <p class="small-muted">When enabled, the image is generated from the product name and pack size below. Changing 1 L to 5 L, for example, updates the label automatically. This applies to containers, buckets and bottles.</p>
   <div class="form-grid image-customizer-fields">
    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
-   <div class="field image-colour-field"><span class="field-label">Accent colour</span>${imageColourPalette(custom.colour||productColour(item.id)||'#2c8061')}</div>
-   <div class="field image-label-text-field"><label for="product-image-label-text">Label wording</label><textarea id="product-image-label-text" rows="2" maxlength="90" placeholder="${esc(item.name)}">${esc(custom.labelText||'')}</textarea><small>Leave blank to use the product name. Keep “Pine gel” on one line, or press Enter where you want a line break. The pack size stays on its own line.</small></div>
-   <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">${Math.max(20,Math.min(100,Number(custom.fontSize)||customImageProfile(imageShape).size))} px</output></label><input id="product-image-font-size" type="range" min="20" max="100" step="1" value="${Math.max(20,Math.min(100,Number(custom.fontSize)||customImageProfile(imageShape).size))}"><small>Long wording wraps when needed and stays at least 20 px.</small></div>
+   <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
   </div>
   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
  </fieldset>`:'';
@@ -340,17 +298,13 @@ function updateCustomImagePreview(form){
  const enabled=form.querySelector('#product-custom-image-enabled');
  const shape=form.querySelector('#product-image-shape');
  const colour=form.querySelector('#product-image-colour');
- const fontSize=form.querySelector('#product-image-font-size');
- const fontSizeValue=form.querySelector('#product-image-font-size-value');
  if(!preview||!shape||!colour)return;
- if(fontSizeValue&&fontSize)fontSizeValue.value=`${fontSize.value} px`;
  const item=PRODUCTS.find(entry=>entry.id===form.dataset.id)||data.settings.customProducts?.find(entry=>entry.id===form.dataset.id)||{id:form.dataset.id||'new-product',name:'New product',size:'5 L container'};
  const current={...item,name:form.querySelector('#product-name')?.value.trim()||item.name,size:form.querySelector('#product-size')?.value.trim()||item.size};
- const config={shape:shape.value,colour:colour.value,fontSize:Number(fontSize?.value)||customImageProfile(shape.value).size,labelText:form.querySelector('#product-image-label-text')?.value.trim()||current.name};
- const renderToken=String(Number(preview.dataset.renderToken||0)+1);preview.dataset.renderToken=renderToken;preview.src=customTemplateSource(current,config);
- renderCustomProductImage(current,config).then(src=>{if(preview.isConnected&&preview.dataset.renderToken===renderToken&&src)preview.src=src}).catch(()=>{});
+ const renderToken=String(Number(preview.dataset.renderToken||0)+1);preview.dataset.renderToken=renderToken;preview.src=customTemplateSource(current,{shape:shape.value,colour:colour.value});
+ renderCustomProductImage(current,{shape:shape.value,colour:colour.value}).then(src=>{if(preview.isConnected&&preview.dataset.renderToken===renderToken&&src)preview.src=src}).catch(()=>{});
  preview.classList.toggle('is-disabled',!!enabled&&!enabled.checked);
- shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;if(fontSize)fontSize.disabled=!!enabled&&!enabled.checked;
+ shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;
 }
 
 function addProduct(){
@@ -366,12 +320,10 @@ function addProduct(){
   <div class="field"><label for="product-nicknames">WhatsApp nicknames (optional)</label><textarea id="product-nicknames" maxlength="2000" placeholder="One nickname per line"></textarea><small>These help screenshot and WhatsApp matching recognise manager-specific wording.</small></div>
   <fieldset class="image-customizer"><legend>Catalogue image</legend>
    <label class="check-row"><input id="product-custom-image-enabled" type="checkbox" checked> Create a catalogue image from these details</label>
-   <p class="small-muted">Choose the label wording, line breaks, shape, size style and accent colour. The pack size is added automatically.</p>
+   <p class="small-muted">Choose the wording, shape, size style and accent colour. You can replace it with a photo later from Edit product.</p>
    <div class="form-grid image-customizer-fields">
     <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option><option value="bottle-1l">1 L bottle</option><option value="bottle-500ml">500 ml bottle</option></select></div>
-    <div class="field image-colour-field"><span class="field-label">Accent colour</span>${imageColourPalette('#2c8061')}</div>
-    <div class="field image-label-text-field"><label for="product-image-label-text">Label wording</label><textarea id="product-image-label-text" rows="2" maxlength="90" placeholder="Defaults to product name"></textarea><small>Type the wording as you want it shown. Press Enter only where you want a line break; pack size stays on its own line.</small></div>
-    <div class="field image-font-size-field"><label for="product-image-font-size">Label wording size <output id="product-image-font-size-value">20 px</output></label><input id="product-image-font-size" type="range" min="20" max="100" step="1" value="20"><small>Long wording wraps when needed and stays at least 20 px.</small></div>
+    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="#2c8061"></div>
    </div>
    <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
   </fieldset>
@@ -396,7 +348,7 @@ async function saveNewProduct(form){
  const nicknames=new Map();
  for(const line of field('nicknames').value.split('\n')){const nickname=line.trim(),key=normaliseOrderText(nickname);if(nickname&&!/[a-z]/.test(key)){notify('Each nickname needs at least one letter.',true);return}if(key&&!nicknames.has(key))nicknames.set(key,nickname)}
  const id=newProductId(name,size),file=field('photo').files[0],customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
- const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value),fontSize:Math.max(20,Math.min(100,Number(form.querySelector('#product-image-font-size')?.value)||20)),labelText:form.querySelector('#product-image-label-text')?.value.trim()||name}:null;
+ const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value)}:null;
  let photo='';form.inert=true;
  try{
   if(imageCustomization)photo=await renderCustomProductImage({id,name,size},imageCustomization);
@@ -446,7 +398,7 @@ async function saveProduct(form){
  const isCustomProduct=!PRODUCTS.some(entry=>entry.id===item.id);
  const customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
  const customColour=validImageColour(form.querySelector('#product-image-colour')?.value||productColour(item.id)||'#2c8061');
-  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour,fontSize:Math.max(20,Math.min(100,Number(form.querySelector('#product-image-font-size')?.value)||customImageProfile(defaultImageShape(item)).size)),labelText:form.querySelector('#product-image-label-text')?.value.trim()||name}:null;
+  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour}:null;
  let photo=form.querySelector('#product-reset-photo')?.checked?'':item.photo||'';
  form.inert=true;
  try{
@@ -466,8 +418,8 @@ async function saveProduct(form){
 
 function options(selected=''){return catalogue().map(p=>`<option value="${esc(p.id)}"${colourStyle(p.id)} ${p.id===selected?'selected':''}>${esc(formatLabel(p))}</option>`).join('')}
 function pickerContent(p,conversion=false){
- if(conversion){const c=CONVERSIONS.find(item=>item.source===p.id),target=product(c.target);return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(displayPackSize(p.size))} → ${esc(displayPackSize(target.size))}</small></span>`;}
- return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(displayPackSize(p.size))} · ${qty(p.id)} ${esc(p.unit)} available</small></span>`;
+ if(conversion){const c=CONVERSIONS.find(item=>item.source===p.id),target=product(c.target);return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(p.size)} → ${esc(target.size)}</small></span>`;}
+ return `<span class="product-picker-thumb"${colourStyle(p.id)}><img src="${esc(img(p.id))}"${customImageData(p)} alt="" /></span><span class="product-picker-copy"><strong>${esc(p.name)}</strong><small>${esc(p.size)} · ${qty(p.id)} ${esc(p.unit)} available</small></span>`;
 }
 function productPicker(selected,target,conversion=false){
  const chosen=product(selected)||PRODUCTS[0];
@@ -505,6 +457,7 @@ function selectProductPicker(target,id,conversion=false){
  document.querySelector('[data-product-picker-overlay]')?.remove();
  if(target==='stock-product'){const current=document.querySelector('#stock-current');if(current)current.textContent=`${qty(p.id)} ${p.unit}`;}
  if(target==='transfer-type'){const c=CONVERSIONS.find(item=>item.source===id),preview=document.querySelector('#transfer-preview');if(c&&preview)preview.textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
+ if(target==='conversion-source'||target==='conversion-target'){const source=product(document.querySelector('#conversion-source')?.value),targetProduct=product(document.querySelector('#conversion-target')?.value),preview=document.querySelector('#conversion-rule-preview');if(preview&&source&&targetProduct)preview.textContent=`1 ${source.unit} (${source.size}) → ${document.querySelector('#conversion-ratio')?.value||1} ${targetProduct.unit} (${targetProduct.size})`;}
 }
 function openStock(id='',mode='receive'){let p=product(id)||PRODUCTS[0];modal(`<form id="stock-form"><div class="field"><label>Product</label>${productPicker(p.id,'stock-product')}</div><div class="form-grid"><div class="field"><label for="stock-operation">Action</label><select id="stock-operation"><option value="in" ${mode==='receive'?'selected':''}>Receive / add</option><option value="out" ${mode==='receive'?'':'selected'}>Remove / write-off</option><option value="count">Set exact stock count</option></select></div><div class="field"><label for="stock-quantity">Quantity (whole packs)</label><input id="stock-quantity" type="number" min="0" step="1" value="1" required /></div></div><div class="field"><label for="stock-reason">Reason / reference</label><input id="stock-reason" placeholder="e.g. Supplier delivery, stocktake, damaged" maxlength="220" required /></div><div class="notice">Current balance: <strong id="stock-current">${qty(p.id)} ${esc(p.unit)}</strong>All changes will appear in stock history.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Save stock movement</button></div></form>`,mode==='receive'?'Receive stock':'Adjust stock');}
 function normaliseOrderText(str){
@@ -713,7 +666,7 @@ function ticketDetails(id){
  modal(`<div class="step-progress" aria-hidden="true">${steps.map((st,i)=>`<span class="${stage>=i?'on':''}"></span>`).join('')}</div><div class="actions" style="justify-content:space-between"><div><strong>${esc(t.id)}</strong><p class="small-muted">${esc(dateFmt(t.createdAt))}</p></div>${statusBadge(t.status)}</div>
  ${t.status==='review'?'<div class="notice warning" style="margin-top:14px"><strong>Ticket saved immediately</strong>This copied WhatsApp request is already in your order queue. Confirm the manager and quantities before preparing or issuing stock.</div>':''}
  <div class="mini-card"><strong>Request from ${esc(t.manager)}</strong>Site: ${esc(t.site||'Not specified')}<br/>WhatsApp: ${esc(t.phone||'Not entered')}${t.notes?`<br/>Notes: ${esc(t.notes)}`:''}</div>
- <div class="section-header"><strong>Products recognised</strong></div><div class="order-detail-lines">${t.lines.map(l=>`<div class="detail-line"><img src="${esc(img(l.productId))}" alt=""/><div class="detail-line-name"><strong>${esc(product(l.productId).name)}</strong><span class="small-muted">${esc(displayPackSize(product(l.productId).size))} · available: ${qty(l.productId)}</span></div><strong>× ${l.quantity}</strong></div>`).join('')||'<div class="notice warning">No catalogue products were recognised. Add them manually using Review and confirm.</div>'}</div>
+ <div class="section-header"><strong>Products recognised</strong></div><div class="order-detail-lines">${t.lines.map(l=>`<div class="detail-line"><img src="${esc(img(l.productId))}" alt=""/><div class="detail-line-name"><strong>${esc(product(l.productId).name)}</strong><span class="small-muted">${esc(product(l.productId).size)} · available: ${qty(l.productId)}</span></div><strong>× ${l.quantity}</strong></div>`).join('')||'<div class="notice warning">No catalogue products were recognised. Add them manually using Review and confirm.</div>'}</div>
  ${unresolved.length?`<div class="notice warning" style="margin-top:15px"><strong>Text to check — not automatically matched</strong>${unresolved.map(line=>`<div>${esc(line)}</div>`).join('')}</div>`:''}
  ${t.rawMessage?`<details style="margin-top:17px"><summary class="subtitle" style="cursor:pointer">Original WhatsApp message</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">${esc(t.rawMessage)}</pre></details>`:''}
  ${!canCollect&&['new','preparing','ready'].includes(t.status)?'<div class="notice warning" style="margin-top:15px"><strong>Insufficient stock</strong>Receive missing stock before marking this order collected.</div>':''}
@@ -788,30 +741,29 @@ async function changeStatus(id,status){const t=data.tickets.find(x=>x.id===id);i
  if(status==='ready'){notify("Ticket marked ready. Open the manager\'s normal WhatsApp draft and tap Send to notify them.");}
  else notify('Ticket updated to '+STATUSES[status]+'.');
 }
-function transferDialog(sourceId){const c=CONVERSIONS.find(x=>x.source===sourceId)||CONVERSIONS[0];modal(`<form id="transfer-form"><div class="field"><label>Conversion</label>${productPicker(c.source,'transfer-type',true)}</div><div class="field"><label for="transfer-count">Number of full large containers</label><input id="transfer-count" type="number" min="1" step="1" value="1" required /></div><div id="transfer-preview" class="notice">${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers</div><div class="field" style="margin-top:15px"><label for="transfer-reason">Reference / notes</label><input id="transfer-reason" placeholder="e.g. Repack batch or inventory conversion reference" maxlength="220" required /></div><div class="notice warning">Only record a conversion after the stock has genuinely changed pack size. Follow product labels and safety procedures.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Record conversion</button></div></form>`,'Convert stock sizes');}
+function addConversionDialog(){if(accessRole!=='owner'){notify('Only an owner can add conversion rules.',true);return}const source=catalogue()[0],target=catalogue()[1];modal(`<form id="conversion-form"><p class="small-muted">Choose any two products in your catalogue. The ratio is how many result packs you get from one source pack.</p><div class="field"><label>Source product (stock used)</label>${productPicker(source.id,'conversion-source')}</div><div class="field"><label>Result product (stock added)</label>${productPicker(target.id,'conversion-target')}</div><div class="field"><label for="conversion-ratio">Result packs per 1 source pack</label><input id="conversion-ratio" type="number" min="1" max="100000" step="1" value="1" required /></div><div id="conversion-rule-preview" class="notice">1 source pack → 1 result pack</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Save conversion rule</button></div></form>`,'Add stock conversion');}
+function transferDialog(conversionId){const c=conversionById(conversionId)||allConversions()[0];if(!c){notify('Add a conversion rule first.',true);return}const a=product(c.source),b=product(c.target);modal(`<form id="transfer-form"><input type="hidden" id="transfer-conversion" value="${esc(c.id)}" /><div class="notice"><strong>${esc(a.name)} · ${esc(a.size)}</strong> → <strong>${esc(b.name)} · ${esc(b.size)}</strong><br/>1 source pack becomes ${c.ratio} result pack(s). Available: ${qty(a.id)} ${esc(a.unit)}.</div><div class="field"><label for="transfer-count">Number of source packs to convert</label><input id="transfer-count" type="number" min="1" step="1" value="1" required /></div><div id="transfer-preview" class="notice">${qty(a.id)} available · 1 source pack becomes ${c.ratio} result pack(s)</div><div class="field" style="margin-top:15px"><label for="transfer-reason">Reference / notes</label><input id="transfer-reason" placeholder="e.g. Conversion reference" maxlength="220" required /></div><div class="notice warning">Only record a conversion after the stock has genuinely changed pack size. Follow product labels and safety procedures.</div><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="submit" class="btn primary">Record conversion</button></div></form>`,'Convert stock sizes');}
+function removeConversionDialog(id){const c=(data.settings.customConversions||[]).find(item=>item.id===id);if(!c)return;const a=product(c.source),b=product(c.target);modal(`<p>Remove the saved rule <strong>${esc(a?.name||'Product')} → ${esc(b?.name||'Product')}</strong>?</p><p class="small-muted">This removes the conversion shortcut only. Product records, stock counts and history stay as they are.</p><div class="modal-actions">${btn('Cancel','close-modal','')}<button type="button" class="btn danger" data-action="confirm-remove-conversion" data-id="${esc(id)}">Remove conversion rule</button></div>`,'Confirm removal');}
+async function removeConversion(id){if(accessRole!=='owner')return;data.settings.customConversions=(data.settings.customConversions||[]).filter(item=>item.id!==id);if(!(await save()))return;closeModal();render();notify('Conversion rule removed.');}
 function downloadText(filename,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function csvCell(v){let x=String(v??'');if(typeof v!=='number'&&/^[\s]*[=+@\-\t\r]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}
 function csvExport(filename,headers,rows){downloadText(filename,'\ufeff'+[headers,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8')}
 function exportData(type){if(type==='backup')downloadText('stock-control-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(data,null,2),'application/json');
- if(type==='stock')csvExport('stock-balances.csv',['Product','Pack size','Units available','Count unit'],catalogue().map(p=>[p.name,displayPackSize(p.size),qty(p.id),p.unit]));
+ if(type==='stock')csvExport('stock-balances.csv',['Product','Pack size','Units available','Count unit'],catalogue().map(p=>[p.name,p.size,qty(p.id),p.unit]));
  if(type==='orders')csvExport('order-tickets.csv',['Ticket','Date','Manager','WhatsApp','Site','Products','Status','Notes'],data.tickets.map(t=>[t.id,t.createdAt,t.manager,t.phone,t.site,orderSummary(t).replace(/\n/g,'; '),STATUSES[t.status],t.notes]));
- if(type==='history')csvExport('stock-movements.csv',['Date','Product','Pack size','Movement','Kind','Reason','Ticket'],data.movements.map(m=>[m.at,product(m.productId)?.name,displayPackSize(product(m.productId)?.size),m.change,m.kind,m.reason,m.ticketId]));notify('Export downloaded.');}
+ if(type==='history')csvExport('stock-movements.csv',['Date','Product','Pack size','Movement','Kind','Reason','Ticket'],data.movements.map(m=>[m.at,product(m.productId)?.name,product(m.productId)?.size,m.change,m.kind,m.reason,m.ticketId]));notify('Export downloaded.');}
 function printTicket(id){const t=data.tickets.find(x=>x.id===id);if(!t)return;const popup=window.open('','_blank');if(!popup){notify('Allow popups to print the ticket.',true);return}popup.document.write(`<!doctype html><html><head><title>${esc(t.id)}</title><style>body{font:15px Arial;padding:30px;color:#163b30}li{margin:9px 0}</style></head><body><h1>${esc(data.settings.company)}</h1><h2>Order ticket ${esc(t.id)}</h2><p>Manager: ${esc(t.manager)}<br/>Site: ${esc(t.site)}<br/>Date: ${esc(dateFmt(t.createdAt))}<br/>Status: ${esc(STATUSES[t.status])}</p><h3>Products</h3><ul>${t.lines.map(l=>`<li>${l.quantity} × ${esc(formatLabel(product(l.productId)))}</li>`).join('')}</ul><p>${esc(t.notes)}</p><p>Prepared by: _____________________ &nbsp; Collected by: _____________________</p></body></html>`);popup.document.close();popup.focus();popup.print();}
 // Event delegation handles all dynamically rendered views and modal controls.
-document.addEventListener('click',e=>{
- const swatch=e.target.closest('[data-image-colour]');if(!swatch)return;
- const form=swatch.closest('#product-form,#new-product-form'),input=form?.querySelector('#product-image-colour');if(!form||!input)return;
- input.value=swatch.dataset.imageColour;
- form.querySelectorAll('[data-image-colour]').forEach(option=>{const selected=option===swatch;option.classList.toggle('selected',selected);option.setAttribute('aria-checked',String(selected));option.querySelector('span').textContent=selected?'✓':'';});
- const selectedName=form.querySelector('#product-image-colour-name');if(selectedName)selectedName.textContent='Selected: '+swatch.dataset.imageColourName;
- updateCustomImagePreview(form);
-});
 document.addEventListener('click',e=>{
  const view=e.target.closest('[data-view]');if(view){navigate(view.dataset.view);return}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
  switch(a){case 'close-modal':closeModal();break;case 'close-product-picker':document.querySelector('[data-product-picker-overlay]')?.remove();break;case 'open-product-picker':openProductPicker(b.dataset.target,b.dataset.conversion==='true');break;case 'select-product-picker':selectProductPicker(b.dataset.target,id,b.dataset.conversion==='true');break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;case 'add-product':addProduct();break;
  case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;
- case 'new-transfer':transferDialog(b.dataset.source);break;
+ case 'add-conversion':addConversionDialog();break;
+ case 'open-conversions':navigate('transfers');break;
+ case 'new-transfer':transferDialog(b.dataset.conversion||allConversions()[0]?.id);break;
+ case 'remove-conversion':removeConversionDialog(id);break;
+ case 'confirm-remove-conversion':removeConversion(id);break;
  case 'order-screenshot':document.querySelector('#order-screenshot')?.click();break;
  case 'quick-capture':capturePastedOrder(document.querySelector('#quick-paste-message')?.value||'');break;
  case 'delete-ticket':confirmTicketDeletion(id);break;
@@ -843,6 +795,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('paste',e=>{if(e.target.id!=='quick-paste-message')return;const image=[...(e.clipboardData?.files||[])].find(file=>file.type.startsWith('image/'));if(image){e.preventDefault();captureOrderScreenshot(image);return}const raw=e.clipboardData?.getData('text/plain');if(!raw?.trim())return;e.preventDefault();e.target.value=raw;capturePastedOrder(raw);});
 document.addEventListener('input',e=>{if(e.target.id==='quick-paste-message'&&e.inputType==='insertFromPaste'&&e.target.value.trim()){capturePastedOrder(e.target.value);return}if(e.target.id==='inventory-search'){const start=e.target.selectionStart;ui.search=e.target.value;render();let input=document.querySelector('#inventory-search');input.focus();input.setSelectionRange(start,start)}});
 document.addEventListener('input',e=>{
+ if(e.target.id==='conversion-ratio'){const source=product(document.querySelector('#conversion-source')?.value),target=product(document.querySelector('#conversion-target')?.value),preview=document.querySelector('#conversion-rule-preview');if(preview&&source&&target)preview.textContent=`1 ${source.unit} (${source.size}) → ${e.target.value||1} ${target.unit} (${target.size})`;return;}
  if(!e.target.matches('[data-product-picker-search]'))return;
  const overlay=e.target.closest('[data-product-picker-overlay]');
  const results=overlay?.querySelector('[data-product-picker-results]');
@@ -850,7 +803,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('input',e=>{
  const form=e.target.closest('#product-form,#new-product-form');
- if(form&&['product-name','product-size','product-image-colour','product-image-font-size','product-image-label-text'].includes(e.target.id))updateCustomImagePreview(form);
+ if(form&&['product-name','product-size','product-image-colour'].includes(e.target.id))updateCustomImagePreview(form);
 });
 document.addEventListener('change',e=>{
  if(e.target.classList.contains('order-product')){
@@ -861,14 +814,14 @@ document.addEventListener('change',e=>{
  if(e.target.id==='draft-order-screenshot'){const file=e.target.files?.[0];e.target.value='';if(file)captureOrderScreenshot(file,e.target.form);return}
  if(e.target.id==='order-screenshot'){const file=e.target.files?.[0];e.target.value='';if(file)captureOrderScreenshot(file);return}
  if(e.target.id==='stock-product'){let p=product(e.target.value);document.querySelector('#stock-current').textContent=`${qty(p.id)} ${p.unit}`;}
- if(e.target.id==='transfer-type'){let c=CONVERSIONS.find(x=>x.source===e.target.value);document.querySelector('#transfer-preview').textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
+ if(e.target.id==='conversion-source'||e.target.id==='conversion-target'){const source=product(document.querySelector('#conversion-source')?.value),target=product(document.querySelector('#conversion-target')?.value),preview=document.querySelector('#conversion-rule-preview');if(preview&&source&&target)preview.textContent=`1 ${source.unit} (${source.size}) → ${document.querySelector('#conversion-ratio')?.value||1} ${target.unit} (${target.size})`;}
  const productForm=e.target.closest('#product-form,#new-product-form');
- if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour','product-image-font-size','product-image-label-text'].includes(e.target.id))updateCustomImagePreview(productForm);
+ if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}
  if(e.target.id==='new-product-form'){e.preventDefault();await saveNewProduct(e.target);return;}
- if(!['stock-form','order-form','transfer-form','settings-form','review-ticket-form'].includes(e.target.id))return;e.preventDefault();const form=e.target.id;
+ if(!['stock-form','order-form','transfer-form','conversion-form','settings-form','review-ticket-form'].includes(e.target.id))return;e.preventDefault();const form=e.target.id;
  if(form==='review-ticket-form'){
   syncDraft();const id=document.querySelector('#review-ticket-id').value;const t=data.tickets.find(x=>x.id===id);
   if(!t||['cancelled','collected'].includes(t.status)){notify('Ticket cannot be edited.',true);return}
@@ -883,7 +836,8 @@ document.addEventListener('submit',async e=>{
  }
  if(form==='settings-form'){const threshold=Number(document.querySelector('#low-threshold').value);if(!Number.isSafeInteger(threshold)||threshold<0){notify('Alert threshold must be a whole number.',true);return}data.settings={...data.settings,company:document.querySelector('#company').value.trim()||'Stock Control',businessWhatsApp:document.querySelector('#business-number').value.trim(),lowThreshold:threshold};if(!(await save()))return;render();notify('Settings saved.');return}
  if(form==='stock-form'){const id=document.querySelector('#stock-product').value,mode=document.querySelector('#stock-operation').value,amount=Number(document.querySelector('#stock-quantity').value),reason=document.querySelector('#stock-reason').value.trim();if(!Number.isSafeInteger(amount)||amount<0||amount>1000000||!reason){notify('Enter a valid quantity and reason.',true);return}let change=mode==='in'?amount:mode==='out'?-amount:amount-qty(id);if(mode!=='count'&&amount===0){notify('Quantity must be greater than zero.',true);return}if(qty(id)+change<0){notify('Cannot remove more than is available.',true);return}move(id,change,mode==='count'?'Stock count':mode==='in'?'Received':'Written off',reason);if(!(await save()))return;closeModal();render();notify('Stock balance updated.');return}
- if(form==='transfer-form'){let c=CONVERSIONS.find(x=>x.source===document.querySelector('#transfer-type').value);const count=Number(document.querySelector('#transfer-count').value),reason=document.querySelector('#transfer-reason').value.trim();if(!c||!Number.isSafeInteger(count)||count<=0||count>100000||!reason){notify('Enter a valid whole-container count and reference.',true);return}if(qty(c.source)<count){notify('Not enough source containers are available.',true);return}move(c.source,-count,'Conversion out',reason);move(c.target,count*c.ratio,'Conversion in',reason);if(!(await save()))return;closeModal();render();notify(`${count} bulk container(s) converted into ${count*c.ratio} small units.`);return}
+ if(form==='conversion-form'){if(accessRole!=='owner'){notify('Only an owner can add conversion rules.',true);return}const source=document.querySelector('#conversion-source').value,target=document.querySelector('#conversion-target').value,ratio=Number(document.querySelector('#conversion-ratio').value);if(!product(source)||!product(target)||source===target||!Number.isSafeInteger(ratio)||ratio<1||ratio>100000){notify('Choose two different products and enter a whole-number ratio from 1 to 100,000.',true);return}data.settings.customConversions=data.settings.customConversions||[];data.settings.customConversions.push({id:crypto.randomUUID?.()||`custom-${Date.now()}`,source,target,ratio,custom:true});if(!(await save()))return;closeModal();render();notify('Conversion rule saved.');return}
+ if(form==='transfer-form'){const c=conversionById(document.querySelector('#transfer-conversion').value),count=Number(document.querySelector('#transfer-count').value),reason=document.querySelector('#transfer-reason').value.trim();if(!c||!Number.isSafeInteger(count)||count<=0||count>100000||!reason){notify('Enter a valid whole-pack count and reference.',true);return}if(!Number.isSafeInteger(count*c.ratio)||count*c.ratio>100000000){notify('The converted quantity is too large.',true);return}if(qty(c.source)<count){notify('Not enough source packs are available.',true);return}move(c.source,-count,'Conversion out',reason);move(c.target,count*c.ratio,'Conversion in',reason);if(!(await save()))return;closeModal();render();notify(`${count} source pack(s) converted into ${count*c.ratio} result pack(s).`);return}
  if(form==='order-form'){syncDraft();const manager=document.querySelector('#order-manager').value.trim(),phone=document.querySelector('#order-phone').value.trim(),site=document.querySelector('#order-site').value.trim(),rawMessage=document.querySelector('#order-message').value.trim(),notes=document.querySelector('#order-notes').value.trim();if(!manager||!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Enter a manager and one or more valid product quantities.',true);return}if(phone&&!whatsappPhone(phone)){notify('Use a valid WhatsApp number, or leave the field empty.',true);return}const combined=new Map();ui.draftLines.forEach(l=>combined.set(l.productId,(combined.get(l.productId)||0)+l.quantity));let lines=[...combined].map(([productId,quantity])=>({productId,quantity}));const ticketId=`SC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(data.nextTicket++).padStart(4,'0')}`;data.tickets.unshift({id:ticketId,manager,phone,site,rawMessage,notes,lines,status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});if(!(await save()))return;closeModal();navigate('orders');ticketDetails(ticketId);notify(`Ticket ${ticketId} created. Open normal WhatsApp and tap Send to share ticket updates.`);return}
 });
 document.querySelector('#backup-import').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;if(cloud){e.target.value='';notify('Shared stock backups require a reviewed import.',true);return;}try{const imported=JSON.parse(await f.text());if(!validateData(imported)||PRODUCTS.some(p=>!Number.isSafeInteger(imported.counts[p.id])||imported.counts[p.id]<0)||imported.tickets.some(t=>!Array.isArray(t.lines)||t.lines.some(l=>!product(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1))){throw Error('Invalid backup schema')}
