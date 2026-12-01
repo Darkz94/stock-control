@@ -78,7 +78,7 @@ const STATUSES={review:'Needs review',new:'New request',preparing:'Preparing',re
 const RECEIVE_ONLY_PRODUCT_IDS=new Set(['nylon-line']);
 const canIssueToManagers=id=>!RECEIVE_ONLY_PRODUCT_IDS.has(id);
 const KEY='stock_control_local_v1';
-const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[]}});
+const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[],managerProfiles:[]}});
 const cloud = window.stockCloud;
 let sharedVersion, accessRole, saving = false;
 let data;
@@ -95,7 +95,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='63';
+const ASSET_VERSION='64';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -260,12 +260,15 @@ function transfers(){const conversions=allConversions();return title('PACK SIZE 
  `<div class="notice warning"><strong>Important safety note</strong>This screen records inventory conversions; it is not a procedure for physically handling or repackaging chemicals. Follow product labels, applicable safety procedures and required container labelling.</div><div style="height:18px"></div><div class="product-grid">${conversions.map(c=>{let a=product(c.source),b=product(c.target);return `<section class="panel" style="padding:14px"><div style="display:flex;align-items:center;gap:8px"><img src="${esc(img(a.id))}"${customImageData(a)} alt="" style="width:38%;max-height:100px;object-fit:contain" /><span style="font-size:23px;color:var(--accent)">→</span><img src="${esc(img(b.id))}"${customImageData(b)} alt="" style="width:38%;max-height:100px;object-fit:contain" /></div><strong style="font-size:13px">${esc(a.name)}</strong><p class="small-muted">${esc(a.size)} → ${esc(b.size)} · Actual output entered per batch</p>${c.ratio?`<p class="small-muted">Typical estimate only: ${c.ratio} ${esc(b.unit)} per ${esc(a.unit)}</p>`:''}<p class="small-muted">Available source: ${formatQty(qty(a.id))} ${esc(a.unit)} · Result stock: ${formatQty(qty(b.id))} ${esc(b.unit)}</p><div class="product-actions" style="margin-top:13px"><button class="btn tiny" data-action="new-transfer" data-conversion="${esc(c.id)}">Record conversion</button>${accessRole==='owner'?`<button class="btn tiny" data-action="edit-conversion" data-id="${esc(c.id)}">Edit rule</button><button class="btn tiny" data-action="remove-conversion" data-id="${esc(c.id)}">Delete rule</button>`:''}</div></section>`}).join('')||'<div class="empty-state">No conversions yet. Add a source and result product pair to get started.</div>'}</div>`}
 function managerIdentity(name){return normaliseOrderText(name||'')}
 function managerTickets(key){return data.tickets.filter(ticket=>managerIdentity(ticket.manager)===key)}
+function managerProfileFor(key){return (data.settings.managerProfiles||[]).find(profile=>managerIdentity(profile.name)===key)}
+function managerDefaultFor(name){return managerProfileFor(managerIdentity(name))}
 function managers(){
  if(accessRole!=='owner')return title('MANAGEMENT','Managers','Manager records are available to the stock control owner.')+'<div class="empty-state">You do not have access to manager records.</div>';
  if(ui.managerKey){
   const tickets=managerTickets(ui.managerKey).sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
-  if(!tickets.length){ui.managerKey=null;return managers()}
-  const managerName=tickets[0].manager;
+  const profile=managerProfileFor(ui.managerKey);
+  if(!tickets.length&&!profile){ui.managerKey=null;return managers()}
+  const managerName=profile?.name||tickets[0]?.manager||'Manager';
   const collected=tickets.filter(ticket=>ticket.status==='collected');
   const received=new Map();
   for(const ticket of collected)for(const line of ticket.lines||[])received.set(line.productId,(received.get(line.productId)||0)+Number(line.quantity||0));
@@ -276,16 +279,22 @@ function managers(){
   }).join('');
   const ticketContent=tickets.length?'<div class="ticket-list">'+tickets.map(ticketRow).join('')+'</div>':'<div class="empty-state">No tickets for this manager yet.</div>';
   const receivedContent=received.size?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Product received</th><th>Total received</th></tr></thead><tbody>'+productRows+'</tbody></table></div>':'<div class="empty-state">No stock has been marked collected for this manager yet. Only collected tickets count as received.</div>';
-  return title('MANAGER RECORD',managerName,'View every stock request and the total items handed over.',btn('← All managers','manager-back','')+btn('✎ Edit name','manager-edit-name',''))+
+  const contactRows=profile?'<section class="panel manager-profile-facts"><div><span>Default site / property</span><strong>'+esc(profile.site||'Not set')+'</strong></div><div><span>WhatsApp number</span><strong>'+esc(profile.phone||'Not set')+'</strong></div><div><span>Profile status</span><strong>'+((profile.active===false)?'Inactive':'Active')+'</strong></div>'+(profile.notes?'<div class="manager-profile-note"><span>Notes</span><p>'+esc(profile.notes)+'</p></div>':'')+'</section>':'';
+  return title('MANAGER PROFILE',managerName,'Manager contact details, ticket history and recorded stock handovers.',btn('← All managers','manager-back','')+btn('✎ Edit profile','manager-edit-profile',''))+
+   contactRows+
    '<div class="stats-grid manager-summary"><div class="stat"><div class="stat-top">Tickets</div><div class="stat-value">'+tickets.length+'</div><div class="stat-caption">All requests, including cancelled tickets</div></div><div class="stat"><div class="stat-top">Collected tickets</div><div class="stat-value">'+collected.length+'</div><div class="stat-caption">Marked as handed over</div></div><div class="stat"><div class="stat-top">Units received</div><div class="stat-value">'+esc(formatQty(totalReceived))+'</div><div class="stat-caption">Across '+received.size+' product types</div></div></div>'+
    '<div class="manager-tabs" role="tablist" aria-label="Manager details"><button type="button" role="tab" aria-selected="'+(ui.managerTab==='tickets')+'" class="filter '+(ui.managerTab==='tickets'?'active':'')+'" data-action="manager-tab" data-tab="tickets">Tickets ('+tickets.length+')</button><button type="button" role="tab" aria-selected="'+(ui.managerTab==='received')+'" class="filter '+(ui.managerTab==='received'?'active':'')+'" data-action="manager-tab" data-tab="received">Items received ('+received.size+')</button></div>'+
    '<section class="panel manager-panel">'+(ui.managerTab==='received'?receivedContent:ticketContent)+'</section>';
  }
  const groups=new Map();
+ for(const profile of data.settings.managerProfiles||[]){
+  const key=managerIdentity(profile.name);if(!key)continue;
+  groups.set(key,{key,name:profile.name,profile,tickets:[]});
+ }
  for(const ticket of data.tickets){
   const name=String(ticket.manager||'').trim(),key=managerIdentity(name);
   if(!key||key==='manager not specified')continue;
-  if(!groups.has(key))groups.set(key,{key,name,tickets:[]});
+  if(!groups.has(key))groups.set(key,{key,name,profile:null,tickets:[]});
   groups.get(key).tickets.push(ticket);
  }
  const query=normaliseOrderText(ui.managerSearch);
@@ -293,29 +302,43 @@ function managers(){
   const collected=group.tickets.filter(ticket=>ticket.status==='collected'),received=new Map();
   for(const ticket of collected)for(const line of ticket.lines||[])received.set(line.productId,(received.get(line.productId)||0)+Number(line.quantity||0));
   const count=[...received.values()].reduce((sum,value)=>sum+value,0);
-  return '<button type="button" class="manager-card" data-action="manager-open" data-key="'+esc(group.key)+'"><span class="manager-card-main"><strong>'+esc(group.name)+'</strong><span>'+group.tickets.length+' '+(group.tickets.length===1?'ticket':'tickets')+' · '+collected.length+' collected</span></span><span class="manager-card-total">'+esc(formatQty(count))+'<small>units received</small></span><span class="manager-chevron">›</span></button>';
+  const status=group.profile?.active===false?'<span class="manager-inactive">Inactive</span>':'';
+  return '<button type="button" class="manager-card" data-action="manager-open" data-key="'+esc(group.key)+'"><span class="manager-card-main"><strong>'+esc(group.name)+status+'</strong><span>'+(group.profile?.site?esc(group.profile.site)+' · ':'')+group.tickets.length+' '+(group.tickets.length===1?'ticket':'tickets')+' · '+collected.length+' collected</span></span><span class="manager-card-total">'+esc(formatQty(count))+'<small>units received</small></span><span class="manager-chevron">›</span></button>';
  }).join('');
  const missing=data.tickets.filter(ticket=>!managerIdentity(ticket.manager)||managerIdentity(ticket.manager)==='manager not specified').sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
- return title('MANAGEMENT','Managers','Review each manager’s requests and see the stock recorded as handed over.')+
+ return title('MANAGEMENT','Managers','Set up manager profiles and review their requests and stock handovers.',btn('＋ Add manager','manager-add'))+
   '<div class="manager-search searchbox"><span>⌕</span><input id="manager-search" type="search" placeholder="Search managers..." value="'+esc(ui.managerSearch)+'"></div>'+
-  (rows?'<section class="manager-grid">'+rows+'</section>':'<div class="panel empty-state">'+(groups.size?'No managers match your search.':'No named managers yet. Managers appear here when their stock tickets have a name.')+'</div>')+
+  (rows?'<section class="manager-grid">'+rows+'</section>':'<div class="panel empty-state">'+(groups.size?'No managers match your search.':'No managers yet. Add a profile or create a ticket with a manager name.')+'</div>')+
   (missing.length?'<section class="panel manager-panel manager-unassigned"><div class="panel-heading"><div><h2>Tickets needing a manager name</h2><p class="panel-sub">Open each ticket and add the right manager name before confirming it.</p></div></div><div class="ticket-list">'+missing.map(ticketRow).join('')+'</div></section>':'');
 }
-function editManagerName(key){
+function editManagerProfile(key){
  if(accessRole!=='owner')return;
- const tickets=managerTickets(key);if(!tickets.length){notify('Manager record not found.',true);return}
- const current=tickets[0].manager;
- modal('<form id="manager-name-form" data-manager-key="'+esc(key)+'"><div class="field"><label for="manager-new-name">Manager name</label><input id="manager-new-name" required maxlength="100" value="'+esc(current)+'" autocomplete="name"></div><p class="small-muted manager-edit-note">This updates the manager name on all of their existing tickets.</p><div class="actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Save name</button></div></form>','Edit manager name');
+ const profile=key?managerProfileFor(key):null,tickets=key?managerTickets(key):[];
+ if(key&&!profile&&!tickets.length){notify('Manager profile not found.',true);return}
+ const name=profile?.name||tickets[0]?.manager||'';
+ const formKey=key||'';
+ modal('<form id="manager-profile-form" data-manager-key="'+esc(formKey)+'"><div class="form-grid"><div class="field full"><label for="manager-profile-name">Manager name *</label><input id="manager-profile-name" required maxlength="100" value="'+esc(name)+'" autocomplete="name"></div><div class="field full"><label for="manager-profile-site">Default site / property</label><input id="manager-profile-site" maxlength="120" value="'+esc(profile?.site||'')+'" placeholder="e.g. Table View branch"></div><div class="field full"><label for="manager-profile-phone">WhatsApp number</label><input id="manager-profile-phone" inputmode="tel" maxlength="30" value="'+esc(profile?.phone||'')+'" placeholder="e.g. 082 123 4567"></div><div class="field full"><label for="manager-profile-notes">Notes or issue instructions</label><textarea id="manager-profile-notes" maxlength="1000" rows="3" placeholder="Optional manager-specific notes">'+esc(profile?.notes||'')+'</textarea></div><div class="field full"><label class="check-row"><input id="manager-profile-active" type="checkbox" '+(profile?.active===false?'':'checked')+'> Active manager</label></div></div><p class="small-muted manager-edit-note">The profile name is kept in sync with this manager’s existing tickets. Site and WhatsApp details can be used to fill in requests later.</p><div class="actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Save profile</button></div></form>',profile?'Edit manager profile':'Add manager');
 }
-async function saveManagerName(form){
+async function saveManagerProfile(form){
  if(accessRole!=='owner')return;
- const key=form.dataset.managerKey,name=form.querySelector('#manager-new-name').value.trim();
+ const oldKey=form.dataset.managerKey||'',name=form.querySelector('#manager-profile-name').value.trim(),newKey=managerIdentity(name);
+ const site=form.querySelector('#manager-profile-site').value.trim(),phone=form.querySelector('#manager-profile-phone').value.trim(),notes=form.querySelector('#manager-profile-notes').value.trim(),active=form.querySelector('#manager-profile-active').checked;
  if(!name||name==='Manager not specified'){notify('Enter the manager’s name.',true);return}
- const tickets=managerTickets(key);if(!tickets.length){notify('Manager record not found. Refresh and try again.',true);return}
- const before=tickets.map(ticket=>({ticket,name:ticket.manager}));
+ if(phone&&!whatsappPhone(phone)){notify('Enter a valid WhatsApp number or leave it blank.',true);return}
+ const profiles=data.settings.managerProfiles||[],oldProfile=oldKey?managerProfileFor(oldKey):null;
+ const sameNameProfile=managerProfileFor(newKey);
+ if(sameNameProfile&&sameNameProfile.id!==oldProfile?.id){notify('A manager with this name already exists. Open that profile to edit it.',true);return}
+ const affectedKey=oldKey||newKey,tickets=managerTickets(affectedKey);
+ const settingsBefore=data.settings;
+ const ticketsBefore=tickets.map(ticket=>({ticket,name:ticket.manager}));
+ const record={id:oldProfile?.id||crypto.randomUUID?.()||'manager-'+Date.now(),name,site,phone,notes,active};
+ data.settings={...data.settings,managerProfiles:[...profiles.filter(profile=>managerIdentity(profile.name)!==(oldKey||newKey)),record]};
  tickets.forEach(ticket=>ticket.manager=name);
- if(!(await save())){if(!cloud)before.forEach(row=>row.ticket.manager=row.name);return}
- ui.managerKey=managerIdentity(name);ui.managerTab='tickets';closeModal();render();notify('Manager name updated on '+tickets.length+' tickets.');
+ if(!(await save())){
+  if(!cloud){data.settings=settingsBefore;ticketsBefore.forEach(row=>row.ticket.manager=row.name)}
+  return;
+ }
+ ui.managerKey=newKey;ui.managerTab='tickets';closeModal();render();notify((oldProfile?'Manager profile updated.':'Manager profile added.')+(tickets.length?' '+tickets.length+' ticket(s) linked.':''));
 }
 function activity(){return title('AUDIT TRAIL','Stock movement history','Every received, adjusted, converted and collected item is recorded.',btn('↓ Export history CSV','export-history',''))+
  `<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Reason / ticket</th></tr></thead><tbody>${data.movements.map(m=>`<tr><td>${esc(dateFmt(m.at))}</td><td><strong>${esc(product(m.productId)?.name||m.productId)}</strong><span class="small-muted">${esc(product(m.productId)?.size||'')}</span></td><td><span class="activity-badge ${m.change<0?'out':''}">${m.change>0?'+':''}${esc(formatQty(m.change))} ${esc(product(m.productId)?.unit||'')}</span></td><td>${esc(m.reason+(m.actor?' · '+(m.actor==='owner'?'Order operator':'Stock editor'):''))}${m.ticketId?`<span class="small-muted">${esc(m.ticketId)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>${!data.movements.length?'<div class="empty-state">No stock movements recorded yet.</div>':''}</section>`}
@@ -720,8 +743,8 @@ async function capturePastedOrder(raw, source='manual-whatsapp-paste'){
  if(message.length>6000){notify('This message is too long. Copy just the order.',true);return}
  const managerInput=document.querySelector('#quick-manager'),phoneInput=document.querySelector('#quick-phone'),siteInput=document.querySelector('#quick-site');
  const manager=source==='whatsapp-screenshot'?screenshotManager(message):source==='whatsapp-share'?capturedManager(message):(managerInput?.value||'').trim()||capturedManager(message);
- const externalShare=source==='whatsapp-screenshot'||source==='whatsapp-share';
- const phone=externalShare?'':(phoneInput?.value||'').trim(),site=externalShare?'':(siteInput?.value||'').trim();
+ const externalShare=source==='whatsapp-screenshot'||source==='whatsapp-share',profile=managerDefaultFor(manager);
+ const phone=(externalShare?'':(phoneInput?.value||'').trim())||profile?.phone||'',site=(externalShare?'':(siteInput?.value||'').trim())||profile?.site||'';
  if(source==='manual-whatsapp-paste')ui.captureMeta={manager:managerInput?.value||'',phone,site};
  const duplicate=data.tickets.find(t=>t.source===source&&t.rawMessage===message&&t.manager===(manager||'Manager not specified')&&t.site===site&&Date.now()-Date.parse(t.createdAt)<60000);
  if(duplicate){navigate('orders');ticketDetails(duplicate.id);notify('This message was recently captured. Opened the existing ticket.');return}
@@ -826,8 +849,8 @@ function reviewTicket(id){
   <div class="notice"><strong>Confirm this saved ticket</strong>The ticket was created at paste time. Check the sender, products and pack sizes; only then mark it ready for preparation.</div>
   <div class="form-grid" style="margin-top:17px">
    <div class="field"><label for="review-manager">Manager name *</label><input id="review-manager" maxlength="100" required value="${esc(t.manager==='Manager not specified'?'':t.manager)}" /></div>
-   <div class="field"><label for="review-phone">Regular WhatsApp number (optional)</label><input id="review-phone" inputmode="tel" value="${esc(t.phone||'')}" /></div>
-   <div class="field full"><label for="review-site">Site / property</label><input id="review-site" maxlength="120" value="${esc(t.site||'')}" /></div>
+   <div class="field"><label for="review-phone">Regular WhatsApp number (optional)</label><input id="review-phone" inputmode="tel" value="${esc(t.phone||managerDefaultFor(t.manager)?.phone||'')}" /></div>
+   <div class="field full"><label for="review-site">Site / property</label><input id="review-site" maxlength="120" value="${esc(t.site||managerDefaultFor(t.manager)?.site||'')}" /></div>
   </div>
   ${Array.isArray(t.reviewLines)&&t.reviewLines.length?`<div class="notice warning"><strong>Unmatched text from original order</strong>${t.reviewLines.map(line=>`<div>${esc(line)}</div>`).join('')}</div>`:''}
   <div class="section-header"><strong>Confirmed products and quantities *</strong>${btn('＋ Add product','add-line','tiny')}</div><div id="line-host" class="line-rows"></div>
@@ -891,7 +914,7 @@ document.addEventListener('click',e=>{
  const view=e.target.closest('[data-view]');if(view){navigate(view.dataset.view);return}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
  switch(a){case 'close-modal':closeModal();break;case 'close-product-picker':document.querySelector('[data-product-picker-overlay]')?.remove();break;case 'open-product-picker':openProductPicker(b.dataset.target,b.dataset.conversion==='true');break;case 'select-product-picker':selectProductPicker(b.dataset.target,id,b.dataset.conversion==='true');break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'stocktake-open':stockTakeDialog();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;case 'add-product':addProduct();break;
- case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;case 'manager-open':ui.managerKey=b.dataset.key;ui.managerTab='tickets';navigate('managers');break;case 'manager-back':ui.managerKey=null;navigate('managers');break;case 'manager-tab':ui.managerTab=b.dataset.tab;render();break;case 'manager-edit-name':editManagerName(ui.managerKey);break;
+ case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;case 'manager-open':ui.managerKey=b.dataset.key;ui.managerTab='tickets';navigate('managers');break;case 'manager-back':ui.managerKey=null;navigate('managers');break;case 'manager-tab':ui.managerTab=b.dataset.tab;render();break;case 'manager-add':editManagerProfile('');break;case 'manager-edit-profile':editManagerProfile(ui.managerKey);break;
  case 'add-conversion':addConversionDialog();break;
  case 'edit-conversion':editConversionDialog(id);break;
  case 'open-conversions':navigate('transfers');break;
@@ -953,7 +976,7 @@ document.addEventListener('change',e=>{
  if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour','product-image-font-size'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
- if(e.target.id==='manager-name-form'){e.preventDefault();await saveManagerName(e.target);return;}
+ if(e.target.id==='manager-profile-form'){e.preventDefault();await saveManagerProfile(e.target);return;}
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}
  if(e.target.id==='new-product-form'){e.preventDefault();await saveNewProduct(e.target);return;}
  if(!['stock-form','stocktake-form','order-form','transfer-form','conversion-form','settings-form','review-ticket-form'].includes(e.target.id))return;e.preventDefault();const form=e.target.id;
@@ -974,7 +997,7 @@ document.addEventListener('submit',async e=>{
  if(form==='stocktake-form'){const inputs=[...document.querySelectorAll('[data-stocktake-count]')],reference=document.querySelector('#stocktake-reference').value.trim(),counted=[];for(const input of inputs){if(input.value.trim()==='')continue;const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>1000000||Math.abs(value*1000-Math.round(value*1000))>.00001){notify('Each count must be zero or more, with up to three decimal places.',true);return}const item=product(input.dataset.id);if(item)counted.push({item,count:Number(value.toFixed(3)),before:qty(item.id)})}if(!counted.length){notify('Enter a physical count for at least one product.',true);return}const adjustments=counted.filter(row=>Math.abs(row.count-row.before)>.0000001);if(!adjustments.length){closeModal();notify(`${counted.length} counts match the system. No stock adjustment was needed.`);return}if(adjustments.length>1000){notify('Count this stock take in smaller groups of up to 1,000 products.',true);return}const stamp=new Date().toISOString().slice(0,10);for(const row of adjustments){const variance=Number((row.count-row.before).toFixed(3)),reason=`Stock take ${stamp} · counted ${formatQty(row.count)} ${row.item.unit}; system ${formatQty(row.before)}; variance ${variance>0?'+':''}${formatQty(variance)}${reference?` · ${reference}`:''}`.slice(0,220);move(row.item.id,variance,'Stock count',reason)}if(!(await save()))return;closeModal();render();notify(`Stock take saved: ${adjustments.length} stock ${adjustments.length===1?'balance was':'balances were'} adjusted.`);return}
  if(form==='conversion-form'){if(accessRole!=='owner'){notify('Only an owner can manage conversion rules.',true);return}const id=document.querySelector('#conversion-id')?.value||'',source=document.querySelector('#conversion-source').value,target=document.querySelector('#conversion-target').value,rawEstimate=document.querySelector('#conversion-ratio').value.trim(),ratio=rawEstimate?Number(rawEstimate):null;if(!product(source)||!product(target)||source===target||(ratio!==null&&(!Number.isSafeInteger(ratio)||ratio<1||ratio>100000))){notify('Choose two different products. Any typical-yield estimate must be a whole number between 1 and 100,000.',true);return}if(id){if(BUILT_IN_CONVERSIONS.some(item=>item.id===id)){data.settings.conversionOverrides=data.settings.conversionOverrides||{};data.settings.conversionOverrides[id]={source,target,ratio};data.settings.disabledConversions=(data.settings.disabledConversions||[]).filter(item=>item!==id);}else{const existing=(data.settings.customConversions||[]).find(item=>item.id===id);if(!existing){notify('This conversion rule could not be found. Refresh and try again.',true);return}data.settings.customConversions=data.settings.customConversions.map(item=>item.id===id?{...item,source,target,ratio}:item)}}else{data.settings.customConversions=data.settings.customConversions||[];data.settings.customConversions.push({id:crypto.randomUUID?.()||`custom-${Date.now()}`,source,target,ratio,custom:true})}if(!(await save()))return;closeModal();render();notify(id?'Conversion rule updated.':'Conversion rule saved.');return}
  if(form==='transfer-form'){const id=document.querySelector('#transfer-conversion').value,used=Number(document.querySelector('#transfer-source-used').value),made=Number(document.querySelector('#transfer-result-count').value),leftover=document.querySelector('#transfer-remainder').value.trim(),reference=document.querySelector('#transfer-reason').value.trim();if(!(await recordConversion(id,used,made,leftover,reference)))return;closeModal();render();notify(`${formatQty(used)} source pack(s) used; ${formatQty(made)} result pack(s) recorded.`);return}
- if(form==='order-form'){syncDraft();const manager=document.querySelector('#order-manager').value.trim(),phone=document.querySelector('#order-phone').value.trim(),site=document.querySelector('#order-site').value.trim(),rawMessage=document.querySelector('#order-message').value.trim(),notes=document.querySelector('#order-notes').value.trim();if(!manager||!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!canIssueToManagers(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Enter a manager and only manager-eligible products with valid quantities.',true);return}if(phone&&!whatsappPhone(phone)){notify('Use a valid WhatsApp number, or leave the field empty.',true);return}const combined=new Map();ui.draftLines.forEach(l=>combined.set(l.productId,(combined.get(l.productId)||0)+l.quantity));let lines=[...combined].map(([productId,quantity])=>({productId,quantity}));const ticketId=`SC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(data.nextTicket++).padStart(4,'0')}`;data.tickets.unshift({id:ticketId,manager,phone,site,rawMessage,notes,lines,status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});if(!(await save()))return;closeModal();navigate('orders');ticketDetails(ticketId);notify(`Ticket ${ticketId} created. Open normal WhatsApp and tap Send to share ticket updates.`);return}
+ if(form==='order-form'){syncDraft();const manager=document.querySelector('#order-manager').value.trim(),profile=managerDefaultFor(manager),phone=document.querySelector('#order-phone').value.trim()||profile?.phone||'',site=document.querySelector('#order-site').value.trim()||profile?.site||'',rawMessage=document.querySelector('#order-message').value.trim(),notes=document.querySelector('#order-notes').value.trim();if(!manager||!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!canIssueToManagers(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Enter a manager and only manager-eligible products with valid quantities.',true);return}if(phone&&!whatsappPhone(phone)){notify('Use a valid WhatsApp number, or leave the field empty.',true);return}const combined=new Map();ui.draftLines.forEach(l=>combined.set(l.productId,(combined.get(l.productId)||0)+l.quantity));let lines=[...combined].map(([productId,quantity])=>({productId,quantity}));const ticketId=`SC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(data.nextTicket++).padStart(4,'0')}`;data.tickets.unshift({id:ticketId,manager,phone,site,rawMessage,notes,lines,status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});if(!(await save()))return;closeModal();navigate('orders');ticketDetails(ticketId);notify(`Ticket ${ticketId} created. Open normal WhatsApp and tap Send to share ticket updates.`);return}
 });
 document.querySelector('#backup-import').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;if(cloud){e.target.value='';notify('Shared stock backups require a reviewed import.',true);return;}try{const imported=JSON.parse(await f.text());if(!validateData(imported)||PRODUCTS.some(p=>!Number.isSafeInteger(imported.counts[p.id])||imported.counts[p.id]<0)||imported.tickets.some(t=>!Array.isArray(t.lines)||t.lines.some(l=>!product(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1))){throw Error('Invalid backup schema')}
  if(!confirm('Restore this backup? It will replace all tickets, stock counts and history on this device.'))return;data=imported;if(!(await save()))return;navigate('dashboard');notify('Backup successfully restored.');}catch(err){notify('This is not a valid Stock Control backup.',true)}finally{e.target.value=''}});

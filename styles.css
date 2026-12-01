@@ -130,3 +130,12 @@
 .manager-unassigned{margin-top:8px}
 .nav-link[hidden]{display:none!important}
 @media(max-width:700px){.manager-grid{grid-template-columns:1fr}.manager-summary{grid-template-columns:1fr}.manager-card{padding:14px}.manager-product-cell{min-width:180px}}
+
+.manager-profile-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.manager-profile-facts>div{display:grid;gap:5px;min-width:0}
+.manager-profile-facts span{font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+.manager-profile-facts strong{font-size:13px;overflow-wrap:anywhere}
+.manager-profile-facts .manager-profile-note{grid-column:1/-1;padding-top:10px;border-top:1px solid var(--line)}
+.manager-profile-note p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);font-size:13px;line-height:1.5;margin-top:4px}
+.manager-inactive{font-size:9px;margin-left:7px;padding:3px 7px;border-radius:999px;background:#f3eee4;color:#806842;vertical-align:2px}
+@media(max-width:700px){.manager-profile-facts{grid-template-columns:1fr}}
