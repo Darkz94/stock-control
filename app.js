@@ -91,7 +91,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='56';
+const ASSET_VERSION='57';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -544,7 +544,6 @@ function parseWhatsApp(raw){
  }
  return {lines:[...found].map(([productId,quantity])=>({productId,quantity})),unmatched};
 }
-function capturedManager(raw){
 function capturedManager(raw){
  const msg=String(raw||'');
  const named=msg.match(/(?:^|\n)\s*(?:From|Manager|Sender)\s*:\s*([^\n]{2,75})/i);
