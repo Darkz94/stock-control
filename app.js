@@ -93,7 +93,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='59';
+const ASSET_VERSION='60';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -486,16 +486,32 @@ function parseWhatsApp(raw){
  const input=String(raw||'').split(/\n|;/).map(line=>line.trim()).filter(Boolean);
  const found=new Map(),unmatched=[];
  const builtInAliases={
-  'two-stroke-500ml':['oil'],
+  'two-stroke-500ml':['oil','two stroke','2 stroke','2t'],
   'nylon-line-5m':['nylon','gut'],
-  'non-selective-1l':['liter non selective','litre non selective','non selective liter','non selective litre','1 l non selective','non selective 1 l']
+  'non-selective-1l':['liter non selective','litre non selective','non selective liter','non selective litre','1 l non selective','non selective 1 l','1 liter non selective','1 litre non selective','non selective 1 liter','non selective 1 litre']
  };
- const managerPackAllowed=p=>{const size=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*l\b/i);return canIssueToManagers(p.id)&&(!size||Number(size[1].replace(',','.'))<=5);};
- const ordered=catalogue().filter(managerPackAllowed).map(p=>({
-  ...p,
-  finds:[formatLabel(p),p.name,...p.keywords].map(normaliseOrderText),
-  aliases:[...(p.nicknames||[]),...(builtInAliases[p.id]||[])].map(normaliseOrderText).filter(Boolean)
- }));
+ const managerPackAllowed=p=>{
+  const size=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*l\b/i);
+  return canIssueToManagers(p.id)&&(!size||Number(size[1].replace(',','.'))<=5);
+ };
+ const wordForms=value=>{
+  const base=normaliseOrderText(value),forms=new Set(base?[base]:[]);
+  if(!base)return [];
+  const words=base.split(' '),last=words[words.length-1];
+  const addLast=next=>forms.add(words.slice(0,-1).concat(next).join(' '));
+  if(last.length>3&&last.endsWith('ies'))addLast(last.slice(0,-3)+'y');
+  else if(last.length>3&&last.endsWith('s')&&!/(ss|us|is)$/.test(last))addLast(last.slice(0,-1));
+  else if(last.length>2&&!last.endsWith('s'))addLast(last+'s');
+  return [...forms];
+ };
+ const ordered=catalogue().filter(managerPackAllowed).map(p=>{
+  const volume=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*(ml|l|m)\b/i);
+  const volumeText=volume?volume[1]+' '+volume[2].toLowerCase():'';
+  const baseFinds=[formatLabel(p),p.name,...p.keywords,p.size+' '+p.name,p.name+' '+p.size,
+   volumeText&&p.name+' '+volumeText,volumeText&&volumeText+' '+p.name].filter(Boolean);
+  return {...p,finds:[...new Set(baseFinds.flatMap(wordForms))],
+   aliases:[...(p.nicknames||[]),...(builtInAliases[p.id]||[])].flatMap(wordForms)};
+ });
  const resolveItem=text=>{
   const low=normaliseOrderText(text),hits=[];
   for(const p of ordered){
@@ -503,7 +519,7 @@ function parseWhatsApp(raw){
    for(const phrase of p.aliases)if(phrase&&includesPhrase(low,phrase))hits.push({p,phrase,alias:true});
   }
   if(!hits.length)return {low,item:null,candidates:[]};
-  const strongest=hits.filter(hit=>!hits.some(other=>other.phrase.length>hit.phrase.length&&includesPhrase(other.phrase,hit.phrase)));
+  const strongest=hits.filter(hit=>!hits.some(other=>other.p.id!==hit.p.id&&other.phrase.length>hit.phrase.length&&includesPhrase(other.phrase,hit.phrase)));
   const candidates=[...new Map(strongest.map(hit=>[hit.p.id,hit.p])).values()];
   if(candidates.length!==1)return {low,item:null,candidates};
   const item=candidates[0],sizes=packSizes(low),expected=packSizes(normaliseOrderText(item.size));
@@ -517,34 +533,36 @@ function parseWhatsApp(raw){
  const explainUnmatched=(amount,description,result,line)=>{
   if(result.candidates.length>1&&new Set(result.candidates.map(p=>p.name.toLowerCase())).size===1){
    const sizes=[...new Set(result.candidates.map(p=>p.size))];
-   unmatched.push(`${amount} × ${description} — matched to ${result.candidates[0].name}; choose pack size: ${sizes.join(' or ')}.`);
+   unmatched.push(amount+' × '+description+' — matched to '+result.candidates[0].name+'; choose pack size: '+sizes.join(' or ')+'.');
   }else if(result.sizeMismatch){
-   unmatched.push(`${amount} × ${description} — check the pack size for ${result.candidates[0].name} (${result.candidates[0].size}).`);
+   unmatched.push(amount+' × '+description+' — check the pack size for '+result.candidates[0].name+' ('+result.candidates[0].size+').');
   }else unmatched.push(line);
+ };
+ const parseChunk=(chunk,line)=>{
+  let description=chunk.trim(),amount=1,explicit=false;
+  const multiplied=description.match(/^(\d{1,4})\s*[x×]\s*(.+)$/i);
+  if(multiplied){amount=Number(multiplied[1]);description=multiplied[2].trim();explicit=true;}
+  else{
+   const counted=description.match(/^(\d{1,4})\s+(?!l\b|litre\b|liter\b|ml\b|m\b)(.+)$/i);
+   if(counted){amount=Number(counted[1]);description=counted[2].trim();explicit=true;}
+   else{
+    const trailing=description.match(/^(.+?)\s+(?:x|qty|quantity)\s*(\d{1,4})$/i);
+    if(trailing){description=trailing[1].trim();amount=Number(trailing[2]);explicit=true;}
+   }
+  }
+  const result=resolveItem(description);
+  if(!result.item){explainUnmatched(amount,description,result,line);return;}
+  if(!explicit)unmatched.push('Quantity assumed as 1 — confirm: '+line);
+  addItem(result.item,amount,line);
  };
  for(let line of input){
   if(/^(?:from|sender|manager)\s*:/i.test(line))continue;
   if(/^\s*\[[^\]]+\]\s*[^:\n]{2,65}:\s*/.test(line))line=line.replace(/^\s*\[[^\]]+\]\s*[^:\n]{2,65}:\s*/,'');
-  const requests=[...line.matchAll(/\b(\d+)\s*[x×]\s*/gi)];
-  if(requests.length){
-   for(let i=0;i<requests.length;i++){
-    const request=requests[i],amount=Number(request[1]),from=request.index+request[0].length,to=i+1<requests.length?requests[i+1].index:line.length;
-    const description=line.slice(from,to).replace(/^[\s,;:.-]+|[\s,;:.-]+$/g,'');
-    const source=`${request[1]} x ${description}`;
-    if(!description){unmatched.push(source);continue;}
-    const result=resolveItem(description);
-    if(!result.item){explainUnmatched(amount,description,result,source);continue;}
-    addItem(result.item,amount,source);
-   }
-   continue;
-  }
-  const result=resolveItem(line);
-  if(!result.item){explainUnmatched(1,line,result,line);continue;}
-  const leading=result.low.match(/^(\d+)\s*(?:of|bottles?|buckets?|containers?|rolls?|packs?|spools?|pcs?|pieces?)?\s/);
-  const trailing=result.low.match(/(?:x|qty|quantity)\s*(\d+)\s*$/);
-  const amount=leading?Number(leading[1]):trailing?Number(trailing[1]):1;
-  if(!leading&&!trailing)unmatched.push('Quantity assumed as 1 — confirm: '+line);
-  addItem(result.item,amount,line);
+  line=line.replace(/\([^)]*\)/g,' ');
+  line=line.replace(/\b(?:i['’]?ll submit|i will submit|i can submit|when i get in|apologies|sorry for this|thank you|thanks)\b[\s\S]*$/i,'');
+  line=line.replace(/^(?:good morning|good afternoon|good evening|hello|hi)\b[\s,!.:-]*/i,'').replace(/^i need\b[\s,:-]*/i,'');
+  const chunks=line.split(/\s*(?:,|;|\band\b|\bplus\b|\+)\s*/i).map(part=>part.trim()).filter(Boolean);
+  for(const chunk of chunks)parseChunk(chunk,chunk);
  }
  return {lines:[...found].map(([productId,quantity])=>({productId,quantity})),unmatched};
 }

@@ -1,4 +1,4 @@
-const CACHE='stock-control-v59-nylon-receive-only';
+const CACHE='stock-control-v60-nylon-receive-only';
 const FILES=['./','./index.html','./styles.css?v=59','./app.js?v=59','./cloud.js?v=59','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png',
 './assets/two-stroke-500ml.webp?v=59','./assets/petromark-two-stroke-20l.webp?v=59','./assets/nylon-line.webp?v=59','./assets/nylon-line-5m.webp?v=59','./assets/toilet-roll-single.webp?v=59',
 './assets/pine-gel-5l.webp?v=59','./assets/pine-gel-20l.webp?v=59','./assets/non-selective-20l.webp?v=59',
