@@ -91,7 +91,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='54';
+const ASSET_VERSION='55';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -479,58 +479,72 @@ const includesPhrase=(text,phrase)=>(' '+text+' ').includes(' '+phrase+' ');
 const packSizes=text=>text.match(/\b\d+ (?:ml|l|m)\b/g)||[];
 
 function parseWhatsApp(raw){
- const input=String(raw||'').split(/\n|;/).map(l=>l.trim()).filter(Boolean);
+ const input=String(raw||'').split(/\n|;/).map(line=>line.trim()).filter(Boolean);
  const found=new Map(),unmatched=[];
+ const builtInAliases={
+  'two-stroke-500ml':['oil'],
+  'two-stroke-20l':['oil'],
+  'nylon-line':['gut'],
+  'non-selective-1l':['liter non selective','litre non selective','non selective liter','non selective litre','1 l non selective','non selective 1 l']
+ };
  const ordered=catalogue().map(p=>({
   ...p,
-  finds:[formatLabel(p),...p.keywords].map(normaliseOrderText),
-  aliases:(p.nicknames||[]).map(normaliseOrderText).filter(Boolean)
+  finds:[formatLabel(p),p.name,...p.keywords].map(normaliseOrderText),
+  aliases:[...(p.nicknames||[]),...(builtInAliases[p.id]||[])].map(normaliseOrderText).filter(Boolean)
  }));
+ const resolveItem=text=>{
+  const low=normaliseOrderText(text),hits=[];
+  for(const p of ordered){
+   for(const phrase of p.finds)if(phrase&&includesPhrase(low,phrase))hits.push({p,phrase});
+   for(const phrase of p.aliases)if(phrase&&includesPhrase(low,phrase))hits.push({p,phrase,alias:true});
+  }
+  if(!hits.length)return {low,item:null,candidates:[]};
+  const strongest=hits.filter(hit=>!hits.some(other=>other.phrase.length>hit.phrase.length&&includesPhrase(other.phrase,hit.phrase)));
+  const candidates=[...new Map(strongest.map(hit=>[hit.p.id,hit.p])).values()];
+  if(candidates.length!==1)return {low,item:null,candidates};
+  const item=candidates[0],sizes=packSizes(low),expected=packSizes(normaliseOrderText(item.size));
+  if(expected.length&&sizes.some(size=>!expected.includes(size)))return {low,item:null,candidates:[item],sizeMismatch:true};
+  return {low,item,candidates:[item]};
+ };
+ const addItem=(item,amount,line)=>{
+  if(!Number.isSafeInteger(amount)||amount<1||amount>9999||((found.get(item.id)||0)+amount)>9999){unmatched.push(line);return;}
+  found.set(item.id,(found.get(item.id)||0)+amount);
+ };
+ const explainUnmatched=(amount,description,result,line)=>{
+  if(result.candidates.length>1&&new Set(result.candidates.map(p=>p.name.toLowerCase())).size===1){
+   const sizes=[...new Set(result.candidates.map(p=>p.size))];
+   unmatched.push(`${amount} × ${description} — matched to ${result.candidates[0].name}; choose pack size: ${sizes.join(' or ')}.`);
+  }else if(result.sizeMismatch){
+   unmatched.push(`${amount} × ${description} — check the pack size for ${result.candidates[0].name} (${result.candidates[0].size}).`);
+  }else unmatched.push(line);
+ };
  for(let line of input){
   if(/^(?:from|sender|manager)\s*:/i.test(line))continue;
   if(/^\s*\[[^\]]+\]\s*[^:\n]{2,65}:\s*/.test(line))line=line.replace(/^\s*\[[^\]]+\]\s*[^:\n]{2,65}:\s*/,'');
-  const low=normaliseOrderText(line);
-  const matches=[];
-  const productHits=new Set();
-  let result=null,score=0,hasNickname=false;
-  for(const p of ordered){
-   for(const phrase of p.finds){
-    if(!phrase||!includesPhrase(low,phrase))continue;
-    matches.push({p,phrase});
-    productHits.add(p.id);
-    if(phrase.length>score){result=p;score=phrase.length}
+  const requests=[...line.matchAll(/\b(\d+)\s*[x×]\s*/gi)];
+  if(requests.length){
+   for(let i=0;i<requests.length;i++){
+    const request=requests[i],amount=Number(request[1]),from=request.index+request[0].length,to=i+1<requests.length?requests[i+1].index:line.length;
+    const description=line.slice(from,to).replace(/^[\s,;:.-]+|[\s,;:.-]+$/g,'');
+    const source=`${request[1]} x ${description}`;
+    if(!description){unmatched.push(source);continue;}
+    const result=resolveItem(description);
+    if(!result.item){explainUnmatched(amount,description,result,source);continue;}
+    addItem(result.item,amount,source);
    }
-   for(const phrase of p.aliases){
-    if(!includesPhrase(low,phrase))continue;
-    matches.push({p,phrase});
-    productHits.add(p.id);
-    hasNickname=true;
-   }
+   continue;
   }
-  if(hasNickname){
-   // A more specific phrase can identify a pack, but distinct or equally specific products need review.
-   const strongest=matches.filter(hit=>!matches.some(other=>other.phrase.length>hit.phrase.length&&includesPhrase(other.phrase,hit.phrase)));
-   const ids=new Set(strongest.map(hit=>hit.p.id));
-   if(ids.size!==1){unmatched.push(line);continue}
-   result=strongest[0].p;
-   const expected=packSizes(normaliseOrderText(result.size));
-   if(expected.length&&packSizes(low).some(size=>!expected.includes(size))){unmatched.push(line);continue}
-  }
-  if(!result){unmatched.push(line);continue}
-  // Two requested products in the same sentence need manual review, not a guessed one-item order.
-  const separateAmounts=(low.match(/\b\d+\s*x\b/g)||[]).length;
-  if(productHits.size>1&&(/\b(?:and|plus)\b|[,&+]/i.test(line)||separateAmounts>1)){unmatched.push(line);continue}
-  let leading=low.match(/^(\d+)\s*(?:x|of|bottles?|buckets?|containers?|rolls?|packs?|spools?|pcs?|pieces?)?\s/);
-  if(/^\d+\s+(?:l|ml|m)\b/.test(low))leading=null; // a pack size is not an order quantity
-  const trailing=low.match(/(?:x|qty|quantity)\s*(\d+)\s*$/);
-  const embedded=!leading&&!trailing?low.match(/\b(\d+)\s*x\b/):null;
-  const amount=leading?Number(leading[1]):trailing?Number(trailing[1]):embedded?Number(embedded[1]):1;
-  if(!leading&&!trailing&&!embedded)unmatched.push('Quantity assumed as 1 — confirm: '+line);
-  if(!Number.isSafeInteger(amount)||amount<1||amount>9999||((found.get(result.id)||0)+amount)>9999){unmatched.push(line);continue}
-  found.set(result.id,(found.get(result.id)||0)+amount);
+  const result=resolveItem(line);
+  if(!result.item){explainUnmatched(1,line,result,line);continue;}
+  const leading=result.low.match(/^(\d+)\s*(?:of|bottles?|buckets?|containers?|rolls?|packs?|spools?|pcs?|pieces?)?\s/);
+  const trailing=result.low.match(/(?:x|qty|quantity)\s*(\d+)\s*$/);
+  const amount=leading?Number(leading[1]):trailing?Number(trailing[1]):1;
+  if(!leading&&!trailing)unmatched.push('Quantity assumed as 1 — confirm: '+line);
+  addItem(result.item,amount,line);
  }
  return {lines:[...found].map(([productId,quantity])=>({productId,quantity})),unmatched};
 }
+function capturedManager(raw){
 function capturedManager(raw){
  const msg=String(raw||'');
  const named=msg.match(/(?:^|\n)\s*(?:From|Manager|Sender)\s*:\s*([^\n]{2,75})/i);
