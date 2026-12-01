@@ -1,34 +1,34 @@
-const CACHE='stock-control-v57-load-fix';
-const FILES=['./','./index.html','./styles.css?v=57','./app.js?v=57','./cloud.js?v=57','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png',
-'./assets/two-stroke-500ml.webp?v=57','./assets/petromark-two-stroke-20l.webp?v=57','./assets/nylon-line.webp?v=57','./assets/nylon-line-5m.webp?v=57','./assets/toilet-roll-single.webp?v=57',
-'./assets/pine-gel-5l.webp?v=57','./assets/pine-gel-20l.webp?v=57','./assets/non-selective-20l.webp?v=57',
-'./assets/non-selective-1l.webp?v=57','./assets/selective-20l.webp?v=57','./assets/selective-5l.webp?v=57',
-'./assets/bleach-5l.webp?v=57','./assets/bleach-20l.webp?v=57','./assets/toilet-paper.webp?v=57','./assets/black-bags.webp?v=57',
-'./assets/rake.webp?v=57','./assets/broom.webp?v=57','./assets/mop.webp?v=57','./assets/broom-sticks.webp?v=57',
-'./assets/broom-head.webp?v=57',
-'./assets/all-purpose-cleaner-20l.webp?v=57',
-'./assets/all-purpose-cleaner-5l.webp?v=57',
-'./assets/tile-cleaner-20l.webp?v=57',
-'./assets/tile-cleaner-5l.webp?v=57',
-'./assets/mop-head.webp?v=57',
-'./assets/dish-washing-liquid-20l.webp?v=57',
-'./assets/dish-washing-liquid-5l.webp?v=57',
-'./assets/hand-soap-20l.webp?v=57',
-'./assets/hand-soap-5l.webp?v=57',
-'./assets/a660-turf-adhesive.webp?v=57',
-'./assets/oilcap-25l.webp?v=57',
-'./assets/outpace-flowable-5l.webp?v=57',
-'./assets/viroaxe-5l.webp?v=57',
-'./assets/starbug-5l.webp?v=57',
-'./assets/cypermethrin-1l.webp?v=57',
-'./assets/hth-clear4weeks-12kg.webp?v=57',
-'./assets/black-sanitiser.webp?v=57',
-'./assets/custom-template-container-small.webp?v=57',
-'./assets/custom-template-container-large.webp?v=57',
-'./assets/custom-template-bucket-small.webp?v=57',
-'./assets/custom-template-bucket-large.webp?v=57',
-'./assets/custom-template-bottle-1l.webp?v=57',
-'./assets/custom-template-bottle-500ml.webp?v=57'];
+const CACHE='stock-control-v58-whatsapp-share';
+const FILES=['./','./index.html','./styles.css?v=58','./app.js?v=58','./cloud.js?v=58','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png',
+'./assets/two-stroke-500ml.webp?v=58','./assets/petromark-two-stroke-20l.webp?v=58','./assets/nylon-line.webp?v=58','./assets/nylon-line-5m.webp?v=58','./assets/toilet-roll-single.webp?v=58',
+'./assets/pine-gel-5l.webp?v=58','./assets/pine-gel-20l.webp?v=58','./assets/non-selective-20l.webp?v=58',
+'./assets/non-selective-1l.webp?v=58','./assets/selective-20l.webp?v=58','./assets/selective-5l.webp?v=58',
+'./assets/bleach-5l.webp?v=58','./assets/bleach-20l.webp?v=58','./assets/toilet-paper.webp?v=58','./assets/black-bags.webp?v=58',
+'./assets/rake.webp?v=58','./assets/broom.webp?v=58','./assets/mop.webp?v=58','./assets/broom-sticks.webp?v=58',
+'./assets/broom-head.webp?v=58',
+'./assets/all-purpose-cleaner-20l.webp?v=58',
+'./assets/all-purpose-cleaner-5l.webp?v=58',
+'./assets/tile-cleaner-20l.webp?v=58',
+'./assets/tile-cleaner-5l.webp?v=58',
+'./assets/mop-head.webp?v=58',
+'./assets/dish-washing-liquid-20l.webp?v=58',
+'./assets/dish-washing-liquid-5l.webp?v=58',
+'./assets/hand-soap-20l.webp?v=58',
+'./assets/hand-soap-5l.webp?v=58',
+'./assets/a660-turf-adhesive.webp?v=58',
+'./assets/oilcap-25l.webp?v=58',
+'./assets/outpace-flowable-5l.webp?v=58',
+'./assets/viroaxe-5l.webp?v=58',
+'./assets/starbug-5l.webp?v=58',
+'./assets/cypermethrin-1l.webp?v=58',
+'./assets/hth-clear4weeks-12kg.webp?v=58',
+'./assets/black-sanitiser.webp?v=58',
+'./assets/custom-template-container-small.webp?v=58',
+'./assets/custom-template-container-large.webp?v=58',
+'./assets/custom-template-bucket-small.webp?v=58',
+'./assets/custom-template-bucket-large.webp?v=58',
+'./assets/custom-template-bottle-1l.webp?v=58',
+'./assets/custom-template-bottle-500ml.webp?v=58'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
 });
@@ -52,8 +52,15 @@ async function receiveScreenshot(request) {
     const form = await request.formData();
     const files = form.getAll('screenshot');
     const file = files[0];
-    if (files.length !== 1 || !(file instanceof Blob) || !/^image\/(png|jpeg|webp)$/.test(file.type)
-        || !file.size || file.size > 12 * 1024 * 1024) return Response.redirect(destination, 303);
+    const text = String(form.get('text') || '').trim();
+    const sharedUrl = String(form.get('url') || '').trim();
+    const title = String(form.get('title') || '').trim();
+    const message = [text || (!sharedUrl ? title : ''), sharedUrl].filter(Boolean).join('\n').trim();
+
+    if (files.length > 1 || (file && (!(file instanceof Blob) || !/^image\/(png|jpeg|webp)$/.test(file.type)
+        || !file.size || file.size > 12 * 1024 * 1024)) || (!message && !file) || message.length > 6000) {
+      return Response.redirect(destination, 303);
+    }
 
     const cache = await caches.open(SHARE_CACHE);
     const now = Date.now();
@@ -62,10 +69,18 @@ async function receiveScreenshot(request) {
       if (now - Number(entry?.headers.get('x-stock-shared-at')) > SHARE_MAX_AGE) await cache.delete(key);
     }));
     const id = crypto.randomUUID();
-    const imageKey = new URL('./shared-image/' + id, self.registration.scope);
-    await cache.put(imageKey, new Response(file, {headers: {
-      'Content-Type': file.type, 'x-stock-shared-at': String(now)
-    }}));
+    if (message) {
+      const textKey = new URL('./shared-text/' + id, self.registration.scope);
+      await cache.put(textKey, new Response(message, {headers: {
+        'Content-Type': 'text/plain;charset=utf-8', 'x-stock-shared-at': String(now)
+      }}));
+    }
+    if (file) {
+      const imageKey = new URL('./shared-image/' + id, self.registration.scope);
+      await cache.put(imageKey, new Response(file, {headers: {
+        'Content-Type': file.type, 'x-stock-shared-at': String(now)
+      }}));
+    }
     destination.searchParams.set('shared', id);
   } catch {
     destination.searchParams.set('shared', 'unavailable');
