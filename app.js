@@ -634,8 +634,9 @@ async function capturePastedOrder(raw, source='manual-whatsapp-paste'){
  if(!message){notify('Paste a WhatsApp order first.',true);return}
  if(message.length>6000){notify('This message is too long. Copy just the order.',true);return}
  const managerInput=document.querySelector('#quick-manager'),phoneInput=document.querySelector('#quick-phone'),siteInput=document.querySelector('#quick-site');
- const manager=source==='whatsapp-screenshot'?screenshotManager(message):(managerInput?.value||'').trim()||capturedManager(message);
- const phone=source==='whatsapp-screenshot'?'':(phoneInput?.value||'').trim(),site=source==='whatsapp-screenshot'?'':(siteInput?.value||'').trim();
+ const manager=source==='whatsapp-screenshot'?screenshotManager(message):source==='whatsapp-share'?capturedManager(message):(managerInput?.value||'').trim()||capturedManager(message);
+ const externalShare=source==='whatsapp-screenshot'||source==='whatsapp-share';
+ const phone=externalShare?'':(phoneInput?.value||'').trim(),site=externalShare?'':(siteInput?.value||'').trim();
  if(source==='manual-whatsapp-paste')ui.captureMeta={manager:managerInput?.value||'',phone,site};
  const duplicate=data.tickets.find(t=>t.source===source&&t.rawMessage===message&&t.manager===(manager||'Manager not specified')&&t.site===site&&Date.now()-Date.parse(t.createdAt)<60000);
  if(duplicate){navigate('orders');ticketDetails(duplicate.id);notify('This message was recently captured. Opened the existing ticket.');return}
@@ -908,22 +909,39 @@ async function openSharedScreenshot() {
   const status = document.querySelector('#screenshot-status');
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     status.textContent = id === 'invalid'
-      ? 'Share one PNG, JPEG or WebP screenshot up to 12 MB.'
-      : 'Could not receive the screenshot. Share it again or use Upload screenshot.';
+      ? 'Share one WhatsApp message or one PNG, JPEG or WebP screenshot up to 12 MB.'
+      : 'Could not receive the shared item. Share it again or use Upload screenshot.';
     return;
   }
   try {
     const cache = await caches.open('stock-screenshot-inbox');
-    const key = new URL('./shared-image/' + id, url);
-    const response = await cache.match(key);
-    const claimed = await cache.delete(key);
-    if (!response || !claimed || Date.now() - Number(response.headers.get('x-stock-shared-at')) > 60 * 60 * 1000) {
-      status.textContent = 'The shared screenshot expired or was already opened. Share it again or use Upload screenshot.';
+    const imageKey = new URL('./shared-image/' + id, url);
+    const textKey = new URL('./shared-text/' + id, url);
+    const imageResponse = await cache.match(imageKey);
+    const textResponse = await cache.match(textKey);
+    const sharedAt = Number((textResponse || imageResponse)?.headers.get('x-stock-shared-at'));
+    const claimedImage = imageResponse ? await cache.delete(imageKey) : false;
+    const claimedText = textResponse ? await cache.delete(textKey) : false;
+    if ((!claimedImage && !claimedText) || Date.now() - sharedAt > 60 * 60 * 1000) {
+      status.textContent = 'The shared item expired or was already opened. Share it again or use Upload screenshot.';
       return;
     }
-    if (document.querySelector('#screenshot-status') === status) await captureOrderScreenshot(await response.blob());
+    if (textResponse) {
+      const message = (await textResponse.text()).trim();
+      if (!message || message.length > 6000) {
+        status.textContent = 'The shared message is empty or too long. Share just the order text.';
+        return;
+      }
+      status.textContent = 'Saving shared WhatsApp message for review…';
+      await capturePastedOrder(message, 'whatsapp-share');
+      if (document.querySelector('#screenshot-status') === status) status.textContent = 'Check the ticket details and quantities before confirming.';
+      return;
+    }
+    if (imageResponse && document.querySelector('#screenshot-status') === status) {
+      await captureOrderScreenshot(await imageResponse.blob());
+    }
   } catch {
-    status.textContent = 'Could not open the screenshot. Share it again or use Upload screenshot.';
+    status.textContent = 'Could not open the shared item. Share it again or use Upload screenshot.';
   }
 }
 function showSignIn(message = '') {
