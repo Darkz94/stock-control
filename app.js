@@ -73,6 +73,8 @@ const CONVERSIONS=[
 ];
 const BUILT_IN_CONVERSIONS=CONVERSIONS.map((item,index)=>({...item,id:`preset-${index}`,custom:false}));
 const STATUSES={review:'Needs review',new:'New request',preparing:'Preparing',ready:'Ready to collect',collected:'Collected',cancelled:'Cancelled'};
+const RECEIVE_ONLY_PRODUCT_IDS=new Set(['nylon-line']);
+const canIssueToManagers=id=>!RECEIVE_ONLY_PRODUCT_IDS.has(id);
 const KEY='stock_control_local_v1';
 const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[]}});
 const cloud = window.stockCloud;
@@ -91,7 +93,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='57';
+const ASSET_VERSION='59';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -225,7 +227,7 @@ function inventory(){
  `<div class="toolbar"><div class="searchbox"><span>⌕</span><input id="inventory-search" placeholder="Search products or pack sizes..." autocomplete="off" value="${esc(ui.search)}" aria-label="Search inventory" /></div><span class="subtitle">${filtered.length} products</span></div>
  <div class="filters">${categories.map(c=>`<button class="filter ${ui.category===c?'active':''}" data-action="category" data-category="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="product-grid" id="product-grid">${filtered.map(productCard).join('')}</div>${filtered.length?'':'<div class="empty-state">No products match this search.</div>'}`;
 }
-function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}"${customImageData(p)} alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(p.size)}</div><div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${formatQty(n)}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
+function productCard(p){let n=qty(p.id);return `<article class="product"${colourStyle(p.id)}><div class="product-category"><span class="category-tag">${esc(p.group)}</span></div><div class="product-image"><img src="${esc(img(p.id))}"${customImageData(p)} alt="${esc(formatLabel(p))}" loading="lazy" /></div><div class="product-info"><div class="product-title">${esc(p.name)}</div><div class="product-variant${productColour(p.id)?' colour-coded-size':''}">${esc(p.size)}</div>${canIssueToManagers(p.id)?'':'<div class="small-muted">Receive only · not available for manager orders</div>'}<div class="product-footer"><div class="stock-row"><div class="stock-qty ${n<=data.settings.lowThreshold?'stock-low':''}">${formatQty(n)}<small>${esc(p.unit)}</small></div></div><div class="product-actions"><button class="btn tiny" data-action="adjust-stock" data-id="${esc(p.id)}">Adjust</button>${accessRole==='owner'?btn('Edit product','edit-product','tiny product-edit','data-id="'+esc(p.id)+'"'):''}</div></div></div></article>`}
 function orders(){
  const tks=ui.ticketFilter==='All'?data.tickets:data.tickets.filter(t=>t.status===ui.ticketFilter);
  return title('MANAGER REQUESTS','Order tickets','Paste a normal WhatsApp message and a ticket is created immediately.',btn('＋ Manual order','new-order'))+
@@ -441,10 +443,11 @@ function productPickerItems(target,search='',category='All products',conversion=
  const needle=normaliseOrderText(search);
  const terms=needle.split(' ').filter(Boolean);
  const source=conversion?CONVERSIONS.map(c=>product(c.source)):catalogue();
+ const managerOrderTarget=target.startsWith('order-product-');
  const products=source.filter(p=>{
   const matchesCategory=category==='All products'||p.group===category;
   const haystack=normaliseOrderText([p.name,p.size,p.group,...(p.nicknames||[])].join(' '));
-  return matchesCategory&&terms.every(term=>haystack.includes(term));
+  return (!managerOrderTarget||canIssueToManagers(p.id))&&matchesCategory&&terms.every(term=>haystack.includes(term));
  });
  if(!products.length)return '<div class="product-picker-empty">No matching products. Try a shorter search.</div>';
  return products.map(p=>`<button type="button" class="product-picker-item" data-action="select-product-picker" data-target="${esc(target)}" data-id="${esc(p.id)}" data-conversion="${conversion?'true':'false'}">${pickerContent(p,conversion)}<span class="product-picker-arrow" aria-hidden="true">›</span></button>`).join('');
@@ -461,6 +464,7 @@ function openProductPicker(target,conversion=false){
  overlay.querySelector('.product-picker-search')?.focus();
 }
 function selectProductPicker(target,id,conversion=false){
+ if(target.startsWith('order-product-')&&!canIssueToManagers(id)){notify('Nylon Roll is receive-only and cannot be added to manager tickets.',true);return;}
  const field=document.querySelector('#'+CSS.escape(target));if(!field)return;
  field.value=id;
  const p=product(id),button=field.parentElement.querySelector('.product-picker-trigger');
@@ -483,10 +487,10 @@ function parseWhatsApp(raw){
  const found=new Map(),unmatched=[];
  const builtInAliases={
   'two-stroke-500ml':['oil'],
-    'nylon-line':['gut'],
+  'nylon-line-5m':['nylon','gut'],
   'non-selective-1l':['liter non selective','litre non selective','non selective liter','non selective litre','1 l non selective','non selective 1 l']
  };
- const managerPackAllowed=p=>{const size=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*l\b/i);return !size||Number(size[1].replace(',','.'))<=5;};
+ const managerPackAllowed=p=>{const size=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*l\b/i);return canIssueToManagers(p.id)&&(!size||Number(size[1].replace(',','.'))<=5);};
  const ordered=catalogue().filter(managerPackAllowed).map(p=>({
   ...p,
   finds:[formatLabel(p),p.name,...p.keywords].map(normaliseOrderText),
@@ -687,10 +691,11 @@ function newOrder(){ui.draftLines=[{productId:PRODUCTS[0].id,quantity:1}];modal(
 function ticketDetails(id){
  const t=data.tickets.find(x=>x.id===id);if(!t){notify('Ticket not found',true);return}
  const steps=['new','preparing','ready','collected'];const stage=steps.indexOf(t.status);
- const canCollect=t.lines.length>0&&t.lines.every(l=>qty(l.productId)>=l.quantity);
+ const canCollect=t.lines.length>0&&t.lines.every(l=>canIssueToManagers(l.productId)&&qty(l.productId)>=l.quantity);
  const unresolved=Array.isArray(t.reviewLines)?t.reviewLines:[];
  modal(`<div class="step-progress" aria-hidden="true">${steps.map((st,i)=>`<span class="${stage>=i?'on':''}"></span>`).join('')}</div><div class="actions" style="justify-content:space-between"><div><strong>${esc(t.id)}</strong><p class="small-muted">${esc(dateFmt(t.createdAt))}</p></div>${statusBadge(t.status)}</div>
  ${t.status==='review'?'<div class="notice warning" style="margin-top:14px"><strong>Ticket saved immediately</strong>This copied WhatsApp request is already in your order queue. Confirm the manager and quantities before preparing or issuing stock.</div>':''}
+ ${t.lines.some(l=>!canIssueToManagers(l.productId))?'<div class="notice warning" style="margin-top:14px"><strong>Receive-only product in this ticket</strong>Nylon Roll can be received into stock but cannot be included in manager orders. Edit this ticket and remove it before preparing.</div>':''}
  <div class="mini-card"><strong>Request from ${esc(t.manager)}</strong>Site: ${esc(t.site||'Not specified')}<br/>WhatsApp: ${esc(t.phone||'Not entered')}${t.notes?`<br/>Notes: ${esc(t.notes)}`:''}</div>
  <div class="section-header"><strong>Products recognised</strong></div><div class="order-detail-lines">${t.lines.map(l=>`<div class="detail-line"><img src="${esc(img(l.productId))}" alt=""/><div class="detail-line-name"><strong>${esc(product(l.productId).name)}</strong><span class="small-muted">${esc(product(l.productId).size)} · available: ${formatQty(qty(l.productId))}</span></div><strong>× ${l.quantity}</strong></div>`).join('')||'<div class="notice warning">No catalogue products were recognised. Add them manually using Review and confirm.</div>'}</div>
  ${unresolved.length?`<div class="notice warning" style="margin-top:15px"><strong>Text to check — not automatically matched</strong>${unresolved.map(line=>`<div>${esc(line)}</div>`).join('')}</div>`:''}
@@ -757,6 +762,7 @@ function whatsappMessage(t,kind){const name=data.settings.company||'Stock Contro
  return `New stock order ticket ${t.id}\nManager: ${t.manager}\nSite: ${t.site||'Not specified'}\n${orderSummary(t)}\nStatus: ${STATUSES[t.status]}`;}
 function openWhatsApp(rawPhone,message){const phone=whatsappPhone(rawPhone);if(!phone){notify('Add a valid WhatsApp number in international format.',true);return}window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer');notify('WhatsApp draft opened. Review and tap Send there.');}
 async function changeStatus(id,status){const t=data.tickets.find(x=>x.id===id);if(!t)return;const allowed={review:['cancelled'],new:['preparing','ready','cancelled'],preparing:['ready','cancelled'],ready:['collected','cancelled'],collected:[],cancelled:[]};if(!allowed[t.status]?.includes(status)){notify('This status change is not allowed.',true);return}
+ if(['preparing','ready','collected'].includes(status)&&t.lines.some(l=>!canIssueToManagers(l.productId))){notify('Nylon Roll is receive-only. Edit the ticket and remove it before preparing or issuing stock.',true);return}
  if(['preparing','ready','collected'].includes(status)&&(t.manager==='Manager not specified'||!t.manager||!t.lines.length)){notify('Confirm the manager and order items first.',true);return}
  if(status==='collected'){
   const totals=new Map();for(const l of t.lines)totals.set(l.productId,(totals.get(l.productId)||0)+l.quantity);
@@ -875,7 +881,7 @@ document.addEventListener('submit',async e=>{
   const manager=document.querySelector('#review-manager').value.trim(),phone=document.querySelector('#review-phone').value.trim(),site=document.querySelector('#review-site').value.trim(),notes=document.querySelector('#review-notes').value.trim();
   if(!manager||manager==='Manager not specified'){notify('Enter the manager name.',true);return}
   if(phone&&!whatsappPhone(phone)){notify('Correct the WhatsApp number or leave it blank.',true);return}
-  if(!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Add at least one valid product with a whole quantity.',true);return}
+  if(!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!canIssueToManagers(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Add only manager-eligible products with valid whole quantities.',true);return}
   const combined=new Map();for(const l of ui.draftLines)combined.set(l.productId,(combined.get(l.productId)||0)+l.quantity);
   if([...combined.values()].some(n=>n>9999)){notify('Total quantity per product cannot exceed 9999.',true);return}
   t.manager=manager;t.phone=phone;t.site=site;t.notes=notes;t.lines=[...combined].map(([productId,quantity])=>({productId,quantity}));t.reviewLines=[];t.reviewedAt=new Date().toISOString();t.updatedAt=t.reviewedAt;if(t.status==='review')t.status='new';
@@ -886,7 +892,7 @@ document.addEventListener('submit',async e=>{
  if(form==='stocktake-form'){const inputs=[...document.querySelectorAll('[data-stocktake-count]')],reference=document.querySelector('#stocktake-reference').value.trim(),counted=[];for(const input of inputs){if(input.value.trim()==='')continue;const value=Number(input.value);if(!Number.isFinite(value)||value<0||value>1000000||Math.abs(value*1000-Math.round(value*1000))>.00001){notify('Each count must be zero or more, with up to three decimal places.',true);return}const item=product(input.dataset.id);if(item)counted.push({item,count:Number(value.toFixed(3)),before:qty(item.id)})}if(!counted.length){notify('Enter a physical count for at least one product.',true);return}const adjustments=counted.filter(row=>Math.abs(row.count-row.before)>.0000001);if(!adjustments.length){closeModal();notify(`${counted.length} counts match the system. No stock adjustment was needed.`);return}if(adjustments.length>1000){notify('Count this stock take in smaller groups of up to 1,000 products.',true);return}const stamp=new Date().toISOString().slice(0,10);for(const row of adjustments){const variance=Number((row.count-row.before).toFixed(3)),reason=`Stock take ${stamp} · counted ${formatQty(row.count)} ${row.item.unit}; system ${formatQty(row.before)}; variance ${variance>0?'+':''}${formatQty(variance)}${reference?` · ${reference}`:''}`.slice(0,220);move(row.item.id,variance,'Stock count',reason)}if(!(await save()))return;closeModal();render();notify(`Stock take saved: ${adjustments.length} stock ${adjustments.length===1?'balance was':'balances were'} adjusted.`);return}
  if(form==='conversion-form'){if(accessRole!=='owner'){notify('Only an owner can manage conversion rules.',true);return}const id=document.querySelector('#conversion-id')?.value||'',source=document.querySelector('#conversion-source').value,target=document.querySelector('#conversion-target').value,rawEstimate=document.querySelector('#conversion-ratio').value.trim(),ratio=rawEstimate?Number(rawEstimate):null;if(!product(source)||!product(target)||source===target||(ratio!==null&&(!Number.isSafeInteger(ratio)||ratio<1||ratio>100000))){notify('Choose two different products. Any typical-yield estimate must be a whole number between 1 and 100,000.',true);return}if(id){if(BUILT_IN_CONVERSIONS.some(item=>item.id===id)){data.settings.conversionOverrides=data.settings.conversionOverrides||{};data.settings.conversionOverrides[id]={source,target,ratio};data.settings.disabledConversions=(data.settings.disabledConversions||[]).filter(item=>item!==id);}else{const existing=(data.settings.customConversions||[]).find(item=>item.id===id);if(!existing){notify('This conversion rule could not be found. Refresh and try again.',true);return}data.settings.customConversions=data.settings.customConversions.map(item=>item.id===id?{...item,source,target,ratio}:item)}}else{data.settings.customConversions=data.settings.customConversions||[];data.settings.customConversions.push({id:crypto.randomUUID?.()||`custom-${Date.now()}`,source,target,ratio,custom:true})}if(!(await save()))return;closeModal();render();notify(id?'Conversion rule updated.':'Conversion rule saved.');return}
  if(form==='transfer-form'){const id=document.querySelector('#transfer-conversion').value,used=Number(document.querySelector('#transfer-source-used').value),made=Number(document.querySelector('#transfer-result-count').value),leftover=document.querySelector('#transfer-remainder').value.trim(),reference=document.querySelector('#transfer-reason').value.trim();if(!(await recordConversion(id,used,made,leftover,reference)))return;closeModal();render();notify(`${formatQty(used)} source pack(s) used; ${formatQty(made)} result pack(s) recorded.`);return}
- if(form==='order-form'){syncDraft();const manager=document.querySelector('#order-manager').value.trim(),phone=document.querySelector('#order-phone').value.trim(),site=document.querySelector('#order-site').value.trim(),rawMessage=document.querySelector('#order-message').value.trim(),notes=document.querySelector('#order-notes').value.trim();if(!manager||!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Enter a manager and one or more valid product quantities.',true);return}if(phone&&!whatsappPhone(phone)){notify('Use a valid WhatsApp number, or leave the field empty.',true);return}const combined=new Map();ui.draftLines.forEach(l=>combined.set(l.productId,(combined.get(l.productId)||0)+l.quantity));let lines=[...combined].map(([productId,quantity])=>({productId,quantity}));const ticketId=`SC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(data.nextTicket++).padStart(4,'0')}`;data.tickets.unshift({id:ticketId,manager,phone,site,rawMessage,notes,lines,status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});if(!(await save()))return;closeModal();navigate('orders');ticketDetails(ticketId);notify(`Ticket ${ticketId} created. Open normal WhatsApp and tap Send to share ticket updates.`);return}
+ if(form==='order-form'){syncDraft();const manager=document.querySelector('#order-manager').value.trim(),phone=document.querySelector('#order-phone').value.trim(),site=document.querySelector('#order-site').value.trim(),rawMessage=document.querySelector('#order-message').value.trim(),notes=document.querySelector('#order-notes').value.trim();if(!manager||!ui.draftLines.length||ui.draftLines.some(l=>!product(l.productId)||!canIssueToManagers(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>9999)){notify('Enter a manager and only manager-eligible products with valid quantities.',true);return}if(phone&&!whatsappPhone(phone)){notify('Use a valid WhatsApp number, or leave the field empty.',true);return}const combined=new Map();ui.draftLines.forEach(l=>combined.set(l.productId,(combined.get(l.productId)||0)+l.quantity));let lines=[...combined].map(([productId,quantity])=>({productId,quantity}));const ticketId=`SC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(data.nextTicket++).padStart(4,'0')}`;data.tickets.unshift({id:ticketId,manager,phone,site,rawMessage,notes,lines,status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});if(!(await save()))return;closeModal();navigate('orders');ticketDetails(ticketId);notify(`Ticket ${ticketId} created. Open normal WhatsApp and tap Send to share ticket updates.`);return}
 });
 document.querySelector('#backup-import').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;if(cloud){e.target.value='';notify('Shared stock backups require a reviewed import.',true);return;}try{const imported=JSON.parse(await f.text());if(!validateData(imported)||PRODUCTS.some(p=>!Number.isSafeInteger(imported.counts[p.id])||imported.counts[p.id]<0)||imported.tickets.some(t=>!Array.isArray(t.lines)||t.lines.some(l=>!product(l.productId)||!Number.isSafeInteger(l.quantity)||l.quantity<1))){throw Error('Invalid backup schema')}
  if(!confirm('Restore this backup? It will replace all tickets, stock counts and history on this device.'))return;data=imported;if(!(await save()))return;navigate('dashboard');notify('Backup successfully restored.');}catch(err){notify('This is not a valid Stock Control backup.',true)}finally{e.target.value=''}});
