@@ -16,6 +16,7 @@ const PRODUCTS = [
   {id:'toilet-paper',name:'Toilet paper',size:'Pack',group:'Cleaning supplies',unit:'packs',img:'toilet-paper.webp',keywords:['toilet paper','toilet paper pack','toilet roll pack','toilet rolls pack','pack of toilet paper','pack of toilet rolls','toilet tissue']},
   {id:'toilet-roll-single',name:'Toilet roll',size:'Single roll',group:'Cleaning supplies',unit:'rolls',img:'toilet-roll-single.webp',keywords:['single toilet roll','single toilet rolls','individual toilet roll','individual toilet rolls','loose toilet roll','loose toilet rolls','toilet rolls','toilet roll','single toilet paper roll','single toilet paper rolls']},
   {id:'black-bags',name:'Black refuse bags',size:'Roll',group:'Cleaning supplies',unit:'rolls',img:'black-bags.webp',keywords:['black refuse bags','black bags','bin bags','refuse bags','garbage bags']},
+  {id:'black-bag-single',name:'Black refuse bag',size:'Single bag',group:'Cleaning supplies',unit:'bags',img:'black-bag-single.webp',keywords:['black bag','black bags','bin bag','bin bags','refuse bag','refuse bags','garbage bag','garbage bags','single black bag','loose black bag']},
   {id:'rake',name:'Garden rake',size:'Complete tool',group:'Tools & equipment',unit:'rakes',img:'rake.webp',keywords:['rake','rakes']},
   {id:'broom',name:'Broom',size:'Complete tool',group:'Tools & equipment',unit:'brooms',img:'broom.webp',keywords:['broom','brooms']},
   {id:'mop',name:'Mop',size:'Complete tool',group:'Cleaning supplies',unit:'mops',img:'mop.webp',keywords:['mop','mops']},
@@ -69,11 +70,12 @@ const CONVERSIONS=[
   {source:'two-stroke-20l',target:'two-stroke-500ml',ratio:40},
   {source:'pine-gel-20l',target:'pine-gel-5l',ratio:4},
   {source:'non-selective-20l',target:'non-selective-1l',ratio:20},
-  {source:'selective-20l',target:'selective-5l',ratio:4}
+  {source:'selective-20l',target:'selective-5l',ratio:4},
+  {source:'black-bags',target:'black-bag-single',ratio:100}
 ];
 const BUILT_IN_CONVERSIONS=CONVERSIONS.map((item,index)=>({...item,id:`preset-${index}`,custom:false}));
 const STATUSES={review:'Needs review',new:'New request',preparing:'Preparing',ready:'Ready to collect',collected:'Collected',cancelled:'Cancelled'};
-const RECEIVE_ONLY_PRODUCT_IDS=new Set(['nylon-line']);
+const RECEIVE_ONLY_PRODUCT_IDS=new Set(['nylon-line','black-bags']);
 const canIssueToManagers=id=>!RECEIVE_ONLY_PRODUCT_IDS.has(id);
 const KEY='stock_control_local_v1';
 const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[]}});
@@ -93,7 +95,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='60';
+const ASSET_VERSION='61';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
