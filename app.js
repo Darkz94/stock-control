@@ -83,7 +83,7 @@ const cloud = window.stockCloud;
 let sharedVersion, accessRole, saving = false;
 let data;
 try{const saved=cloud?null:JSON.parse(localStorage.getItem(KEY)||'null');data=validateData(saved)?saved:initial();}catch(_){data=initial()}
-const ui={view:'dashboard',category:'All products',search:'',ticketFilter:'All',detail:null,draftLines:[],unmatched:[],captureMeta:{manager:'',phone:'',site:''}};
+const ui={view:'dashboard',category:'All products',search:'',ticketFilter:'All',managerKey:null,managerTab:'tickets',managerSearch:'',detail:null,draftLines:[],unmatched:[],captureMeta:{manager:'',phone:'',site:''}};
 const PRODUCT_GROUPS=[...new Set(PRODUCTS.map(item=>item.group))];
 function product(id){
  const item=PRODUCTS.find(entry=>entry.id===id)||data.settings.customProducts?.find(entry=>entry.id===id);
@@ -95,7 +95,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='62';
+const ASSET_VERSION='63';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -258,12 +258,71 @@ function allConversions(){const disabled=new Set(data.settings.disabledConversio
 function conversionById(id){return allConversions().find(item=>item.id===id)}
 function transfers(){const conversions=allConversions();return title('PACK SIZE CONVERSIONS','Stock conversions','Link source and result products. Enter the actual yield each time you record a batch.',accessRole==='owner'?btn('＋ Add conversion','add-conversion'):'')+
  `<div class="notice warning"><strong>Important safety note</strong>This screen records inventory conversions; it is not a procedure for physically handling or repackaging chemicals. Follow product labels, applicable safety procedures and required container labelling.</div><div style="height:18px"></div><div class="product-grid">${conversions.map(c=>{let a=product(c.source),b=product(c.target);return `<section class="panel" style="padding:14px"><div style="display:flex;align-items:center;gap:8px"><img src="${esc(img(a.id))}"${customImageData(a)} alt="" style="width:38%;max-height:100px;object-fit:contain" /><span style="font-size:23px;color:var(--accent)">→</span><img src="${esc(img(b.id))}"${customImageData(b)} alt="" style="width:38%;max-height:100px;object-fit:contain" /></div><strong style="font-size:13px">${esc(a.name)}</strong><p class="small-muted">${esc(a.size)} → ${esc(b.size)} · Actual output entered per batch</p>${c.ratio?`<p class="small-muted">Typical estimate only: ${c.ratio} ${esc(b.unit)} per ${esc(a.unit)}</p>`:''}<p class="small-muted">Available source: ${formatQty(qty(a.id))} ${esc(a.unit)} · Result stock: ${formatQty(qty(b.id))} ${esc(b.unit)}</p><div class="product-actions" style="margin-top:13px"><button class="btn tiny" data-action="new-transfer" data-conversion="${esc(c.id)}">Record conversion</button>${accessRole==='owner'?`<button class="btn tiny" data-action="edit-conversion" data-id="${esc(c.id)}">Edit rule</button><button class="btn tiny" data-action="remove-conversion" data-id="${esc(c.id)}">Delete rule</button>`:''}</div></section>`}).join('')||'<div class="empty-state">No conversions yet. Add a source and result product pair to get started.</div>'}</div>`}
+function managerIdentity(name){return normaliseOrderText(name||'')}
+function managerTickets(key){return data.tickets.filter(ticket=>managerIdentity(ticket.manager)===key)}
+function managers(){
+ if(accessRole!=='owner')return title('MANAGEMENT','Managers','Manager records are available to the stock control owner.')+'<div class="empty-state">You do not have access to manager records.</div>';
+ if(ui.managerKey){
+  const tickets=managerTickets(ui.managerKey).sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
+  if(!tickets.length){ui.managerKey=null;return managers()}
+  const managerName=tickets[0].manager;
+  const collected=tickets.filter(ticket=>ticket.status==='collected');
+  const received=new Map();
+  for(const ticket of collected)for(const line of ticket.lines||[])received.set(line.productId,(received.get(line.productId)||0)+Number(line.quantity||0));
+  const totalReceived=[...received.values()].reduce((sum,value)=>sum+value,0);
+  const productRows=[...received].map(([productId,quantity])=>{
+   const item=product(productId);if(!item)return '';
+   return '<tr><td><div class="manager-product-cell"><img class="manager-product-image" src="'+esc(img(productId))+'" alt=""><span><strong>'+esc(item.name)+'</strong><span class="small-muted">'+esc(item.size)+'</span></span></div></td><td><strong>'+esc(formatQty(quantity))+'</strong> '+esc(item.unit)+'</td></tr>';
+  }).join('');
+  const ticketContent=tickets.length?'<div class="ticket-list">'+tickets.map(ticketRow).join('')+'</div>':'<div class="empty-state">No tickets for this manager yet.</div>';
+  const receivedContent=received.size?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Product received</th><th>Total received</th></tr></thead><tbody>'+productRows+'</tbody></table></div>':'<div class="empty-state">No stock has been marked collected for this manager yet. Only collected tickets count as received.</div>';
+  return title('MANAGER RECORD',managerName,'View every stock request and the total items handed over.',btn('← All managers','manager-back','')+btn('✎ Edit name','manager-edit-name',''))+
+   '<div class="stats-grid manager-summary"><div class="stat"><div class="stat-top">Tickets</div><div class="stat-value">'+tickets.length+'</div><div class="stat-caption">All requests, including cancelled tickets</div></div><div class="stat"><div class="stat-top">Collected tickets</div><div class="stat-value">'+collected.length+'</div><div class="stat-caption">Marked as handed over</div></div><div class="stat"><div class="stat-top">Units received</div><div class="stat-value">'+esc(formatQty(totalReceived))+'</div><div class="stat-caption">Across '+received.size+' product types</div></div></div>'+
+   '<div class="manager-tabs" role="tablist" aria-label="Manager details"><button type="button" role="tab" aria-selected="'+(ui.managerTab==='tickets')+'" class="filter '+(ui.managerTab==='tickets'?'active':'')+'" data-action="manager-tab" data-tab="tickets">Tickets ('+tickets.length+')</button><button type="button" role="tab" aria-selected="'+(ui.managerTab==='received')+'" class="filter '+(ui.managerTab==='received'?'active':'')+'" data-action="manager-tab" data-tab="received">Items received ('+received.size+')</button></div>'+
+   '<section class="panel manager-panel">'+(ui.managerTab==='received'?receivedContent:ticketContent)+'</section>';
+ }
+ const groups=new Map();
+ for(const ticket of data.tickets){
+  const name=String(ticket.manager||'').trim(),key=managerIdentity(name);
+  if(!key||key==='manager not specified')continue;
+  if(!groups.has(key))groups.set(key,{key,name,tickets:[]});
+  groups.get(key).tickets.push(ticket);
+ }
+ const query=normaliseOrderText(ui.managerSearch);
+ const rows=[...groups.values()].filter(group=>!query||normaliseOrderText(group.name).includes(query)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'})).map(group=>{
+  const collected=group.tickets.filter(ticket=>ticket.status==='collected'),received=new Map();
+  for(const ticket of collected)for(const line of ticket.lines||[])received.set(line.productId,(received.get(line.productId)||0)+Number(line.quantity||0));
+  const count=[...received.values()].reduce((sum,value)=>sum+value,0);
+  return '<button type="button" class="manager-card" data-action="manager-open" data-key="'+esc(group.key)+'"><span class="manager-card-main"><strong>'+esc(group.name)+'</strong><span>'+group.tickets.length+' '+(group.tickets.length===1?'ticket':'tickets')+' · '+collected.length+' collected</span></span><span class="manager-card-total">'+esc(formatQty(count))+'<small>units received</small></span><span class="manager-chevron">›</span></button>';
+ }).join('');
+ const missing=data.tickets.filter(ticket=>!managerIdentity(ticket.manager)||managerIdentity(ticket.manager)==='manager not specified').sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
+ return title('MANAGEMENT','Managers','Review each manager’s requests and see the stock recorded as handed over.')+
+  '<div class="manager-search searchbox"><span>⌕</span><input id="manager-search" type="search" placeholder="Search managers..." value="'+esc(ui.managerSearch)+'"></div>'+
+  (rows?'<section class="manager-grid">'+rows+'</section>':'<div class="panel empty-state">'+(groups.size?'No managers match your search.':'No named managers yet. Managers appear here when their stock tickets have a name.')+'</div>')+
+  (missing.length?'<section class="panel manager-panel manager-unassigned"><div class="panel-heading"><div><h2>Tickets needing a manager name</h2><p class="panel-sub">Open each ticket and add the right manager name before confirming it.</p></div></div><div class="ticket-list">'+missing.map(ticketRow).join('')+'</div></section>':'');
+}
+function editManagerName(key){
+ if(accessRole!=='owner')return;
+ const tickets=managerTickets(key);if(!tickets.length){notify('Manager record not found.',true);return}
+ const current=tickets[0].manager;
+ modal('<form id="manager-name-form" data-manager-key="'+esc(key)+'"><div class="field"><label for="manager-new-name">Manager name</label><input id="manager-new-name" required maxlength="100" value="'+esc(current)+'" autocomplete="name"></div><p class="small-muted manager-edit-note">This updates the manager name on all of their existing tickets.</p><div class="actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Save name</button></div></form>','Edit manager name');
+}
+async function saveManagerName(form){
+ if(accessRole!=='owner')return;
+ const key=form.dataset.managerKey,name=form.querySelector('#manager-new-name').value.trim();
+ if(!name||name==='Manager not specified'){notify('Enter the manager’s name.',true);return}
+ const tickets=managerTickets(key);if(!tickets.length){notify('Manager record not found. Refresh and try again.',true);return}
+ const before=tickets.map(ticket=>({ticket,name:ticket.manager}));
+ tickets.forEach(ticket=>ticket.manager=name);
+ if(!(await save())){if(!cloud)before.forEach(row=>row.ticket.manager=row.name);return}
+ ui.managerKey=managerIdentity(name);ui.managerTab='tickets';closeModal();render();notify('Manager name updated on '+tickets.length+' tickets.');
+}
 function activity(){return title('AUDIT TRAIL','Stock movement history','Every received, adjusted, converted and collected item is recorded.',btn('↓ Export history CSV','export-history',''))+
  `<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Reason / ticket</th></tr></thead><tbody>${data.movements.map(m=>`<tr><td>${esc(dateFmt(m.at))}</td><td><strong>${esc(product(m.productId)?.name||m.productId)}</strong><span class="small-muted">${esc(product(m.productId)?.size||'')}</span></td><td><span class="activity-badge ${m.change<0?'out':''}">${m.change>0?'+':''}${esc(formatQty(m.change))} ${esc(product(m.productId)?.unit||'')}</span></td><td>${esc(m.reason+(m.actor?' · '+(m.actor==='owner'?'Order operator':'Stock editor'):''))}${m.ticketId?`<span class="small-muted">${esc(m.ticketId)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>${!data.movements.length?'<div class="empty-state">No stock movements recorded yet.</div>':''}</section>`}
 function settings(){return title('PREFERENCES & DATA','Settings & backups','Use your normal WhatsApp number and safeguard your local records.')+
  `<div class="settings-grid"><section class="panel"><div class="panel-heading"><h2>Business details</h2></div><form id="settings-form"><div class="field"><label for="company">Business / department name</label><input id="company" value="${esc(data.settings.company)}" maxlength="90" required /></div><div class="field"><label for="business-number">My regular WhatsApp number (optional)</label><input id="business-number" value="${esc(data.settings.businessWhatsApp)}" placeholder="e.g. +27 82 123 4567" inputmode="tel" /><small>Used only to open a prefilled WhatsApp chat for your own ticket copy; no Business account or API is needed. You must tap Send manually.</small></div><div class="field"><label for="low-threshold">Low stock alert at or below</label><input id="low-threshold" type="number" min="0" max="99999" step="1" value="${data.settings.lowThreshold}" required /></div><button class="btn primary" type="submit">Save settings</button></form></section>
  <section class="panel"><div class="panel-heading"><h2>Backup & reporting</h2></div><p class="subtitle">Because this version saves to one browser, a downloaded backup is essential. Importing a backup replaces all local records.</p><div class="layout-stack" style="margin-top:22px">${btn('↓ Download full JSON backup','export-backup','dark')}${btn('↑ Restore a JSON backup','import-backup','')}${btn('↓ Export ticket CSV','export-orders','')}${btn('↓ Export formatted stock report (Excel)','export-stock','')}</div></section></div><div style="height:18px"></div><div class="notice warning"><strong>Before daily business use</strong>This public prototype has no staff sign-in or secure shared database. Ordinary WhatsApp cannot automatically import orders or send replies. The WhatsApp buttons only prepare messages for a person to check and send. Make the production app private and add authentication and server-side permissions before storing real manager phone numbers or deploying to a team.</div>`}
-function render(){document.querySelector('#app-main').innerHTML=({dashboard,inventory,orders,transfers,activity,settings}[ui.view]||dashboard)();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===ui.view));document.querySelector('#crumb-current').textContent={dashboard:'Overview',inventory:'Inventory',orders:'Order tickets',transfers:'Stock conversions',activity:'Stock history',settings:'Settings & backups'}[ui.view];document.querySelector('#ticket-pill').textContent=data.tickets.filter(t=>['review','new','preparing','ready'].includes(t.status)).length||'';hydrateCustomProductImages();}
+function render(){document.querySelector('#app-main').innerHTML=({dashboard,inventory,orders,transfers,activity,managers,settings}[ui.view]||dashboard)();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===ui.view));document.querySelector('#crumb-current').textContent={dashboard:'Overview',inventory:'Inventory',orders:'Order tickets',transfers:'Stock conversions',activity:'Stock history',managers:'Managers',settings:'Settings & backups'}[ui.view];document.querySelector('[data-view="managers"]').hidden=accessRole==='stock';document.querySelector('#ticket-pill').textContent=data.tickets.filter(t=>['review','new','preparing','ready'].includes(t.status)).length||'';hydrateCustomProductImages();}
 function navigate(view){if(accessRole==='stock'&&!['inventory','activity'].includes(view))return;ui.view=view;document.querySelector('#sidebar').classList.remove('open');render();window.scrollTo(0,0);}
 function modal(body,heading,wide=false){document.querySelector('#modal-host').innerHTML=`<div class="modal-shade" role="dialog" aria-modal="true" aria-label="${esc(heading)}"><div class="modal ${wide?'wide':''}"><div class="modal-title"><h2>${esc(heading)}</h2><button class="close-btn" data-action="close-modal" aria-label="Close">×</button></div>${body}</div></div>`;}
 function closeModal(){document.querySelector('#modal-host').innerHTML='';ui.draftLines=[];ui.unmatched=[];}
@@ -832,7 +891,7 @@ document.addEventListener('click',e=>{
  const view=e.target.closest('[data-view]');if(view){navigate(view.dataset.view);return}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
  switch(a){case 'close-modal':closeModal();break;case 'close-product-picker':document.querySelector('[data-product-picker-overlay]')?.remove();break;case 'open-product-picker':openProductPicker(b.dataset.target,b.dataset.conversion==='true');break;case 'select-product-picker':selectProductPicker(b.dataset.target,id,b.dataset.conversion==='true');break;case 'new-order':newOrder();break;case 'stock-receive':openStock();break;case 'stocktake-open':stockTakeDialog();break;case 'adjust-stock':openStock(id,'adjust');break;case 'edit-product':editProduct(id);break;case 'add-product':addProduct();break;
- case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;
+ case 'category':ui.category=b.dataset.category;render();break;case 'ticket-filter':ui.ticketFilter=b.dataset.status;render();break;case 'ticket-detail':ticketDetails(id);break;case 'manager-open':ui.managerKey=b.dataset.key;ui.managerTab='tickets';navigate('managers');break;case 'manager-back':ui.managerKey=null;navigate('managers');break;case 'manager-tab':ui.managerTab=b.dataset.tab;render();break;case 'manager-edit-name':editManagerName(ui.managerKey);break;
  case 'add-conversion':addConversionDialog();break;
  case 'edit-conversion':editConversionDialog(id);break;
  case 'open-conversions':navigate('transfers');break;
@@ -868,7 +927,7 @@ document.addEventListener('click',e=>{
  if(results&&target){results.innerHTML=productPickerItems(target,search,category.dataset.pickerCategory,conversion);hydrateCustomProductImages(results);}
 });
 document.addEventListener('paste',e=>{if(e.target.id!=='quick-paste-message')return;const image=[...(e.clipboardData?.files||[])].find(file=>file.type.startsWith('image/'));if(image){e.preventDefault();captureOrderScreenshot(image);return}const raw=e.clipboardData?.getData('text/plain');if(!raw?.trim())return;e.preventDefault();e.target.value=raw;capturePastedOrder(raw);});
-document.addEventListener('input',e=>{if(e.target.id==='quick-paste-message'&&e.inputType==='insertFromPaste'&&e.target.value.trim()){capturePastedOrder(e.target.value);return}if(e.target.id==='inventory-search'){const start=e.target.selectionStart;ui.search=e.target.value;render();let input=document.querySelector('#inventory-search');input.focus();input.setSelectionRange(start,start);return}if(e.target.matches('[data-stocktake-search]')){const query=e.target.value.trim().toLowerCase();document.querySelectorAll('[data-stocktake-row]').forEach(row=>{row.hidden=!row.dataset.search?.includes(query)});return}if(e.target.matches('[data-stocktake-count]')){const input=e.target,current=Number(input.dataset.current||0),variance=document.querySelector(`[data-stocktake-variance="${CSS.escape(input.dataset.id)}"]`),entered=input.value.trim()===''?null:Number(input.value);if(variance){if(entered===null||!Number.isFinite(entered)){variance.textContent='—';variance.removeAttribute('style')}else{const difference=Number((entered-current).toFixed(3));variance.textContent=`${difference>0?'+':''}${formatQty(difference)}`;variance.style.color=difference>0?'#2c8061':difference<0?'#ba6b43':'#7b8983'}}const counts=[...document.querySelectorAll('[data-stocktake-count]')].filter(field=>field.value.trim()!==''),changes=counts.filter(field=>Math.abs(Number(field.value)-Number(field.dataset.current||0))>.0000001).length,summary=document.querySelector('[data-stocktake-summary]');if(summary)summary.textContent=`${counts.length} products counted · ${changes} ${changes===1?'difference':'differences'}`;}});
+document.addEventListener('input',e=>{if(e.target.id==='manager-search'){const start=e.target.selectionStart;ui.managerSearch=e.target.value;render();const input=document.querySelector('#manager-search');input?.focus();input?.setSelectionRange(start,start);return}if(e.target.id==='quick-paste-message'&&e.inputType==='insertFromPaste'&&e.target.value.trim()){capturePastedOrder(e.target.value);return}if(e.target.id==='inventory-search'){const start=e.target.selectionStart;ui.search=e.target.value;render();let input=document.querySelector('#inventory-search');input.focus();input.setSelectionRange(start,start);return}if(e.target.matches('[data-stocktake-search]')){const query=e.target.value.trim().toLowerCase();document.querySelectorAll('[data-stocktake-row]').forEach(row=>{row.hidden=!row.dataset.search?.includes(query)});return}if(e.target.matches('[data-stocktake-count]')){const input=e.target,current=Number(input.dataset.current||0),variance=document.querySelector(`[data-stocktake-variance="${CSS.escape(input.dataset.id)}"]`),entered=input.value.trim()===''?null:Number(input.value);if(variance){if(entered===null||!Number.isFinite(entered)){variance.textContent='—';variance.removeAttribute('style')}else{const difference=Number((entered-current).toFixed(3));variance.textContent=`${difference>0?'+':''}${formatQty(difference)}`;variance.style.color=difference>0?'#2c8061':difference<0?'#ba6b43':'#7b8983'}}const counts=[...document.querySelectorAll('[data-stocktake-count]')].filter(field=>field.value.trim()!==''),changes=counts.filter(field=>Math.abs(Number(field.value)-Number(field.dataset.current||0))>.0000001).length,summary=document.querySelector('[data-stocktake-summary]');if(summary)summary.textContent=`${counts.length} products counted · ${changes} ${changes===1?'difference':'differences'}`;}});
 document.addEventListener('input',e=>{
  if(e.target.id==='transfer-source-used'||e.target.id==='transfer-result-count'){const id=document.querySelector('#transfer-conversion')?.value,preview=document.querySelector('#transfer-preview');if(preview)preview.textContent=transferPreview(id,document.querySelector('#transfer-source-used')?.value,document.querySelector('#transfer-result-count')?.value);return;}
  if(!e.target.matches('[data-product-picker-search]'))return;
@@ -894,6 +953,7 @@ document.addEventListener('change',e=>{
  if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour','product-image-font-size'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='manager-name-form'){e.preventDefault();await saveManagerName(e.target);return;}
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}
  if(e.target.id==='new-product-form'){e.preventDefault();await saveNewProduct(e.target);return;}
  if(!['stock-form','stocktake-form','order-form','transfer-form','conversion-form','settings-form','review-ticket-form'].includes(e.target.id))return;e.preventDefault();const form=e.target.id;
