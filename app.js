@@ -75,7 +75,7 @@ const CONVERSIONS=[
 ];
 const BUILT_IN_CONVERSIONS=CONVERSIONS.map((item,index)=>({...item,id:`preset-${index}`,custom:false}));
 const STATUSES={review:'Needs review',new:'New request',preparing:'Preparing',ready:'Ready to collect',collected:'Collected',cancelled:'Cancelled'};
-const RECEIVE_ONLY_PRODUCT_IDS=new Set(['nylon-line','black-bags']);
+const RECEIVE_ONLY_PRODUCT_IDS=new Set(['nylon-line']);
 const canIssueToManagers=id=>!RECEIVE_ONLY_PRODUCT_IDS.has(id);
 const KEY='stock_control_local_v1';
 const initial=()=>({schema:1,counts:Object.fromEntries(PRODUCTS.map(p=>[p.id,0])),tickets:[],movements:[],nextTicket:1,settings:{company:'Stock Control',businessWhatsApp:'',lowThreshold:2,customProducts:[]}});
@@ -95,7 +95,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='61';
+const ASSET_VERSION='62';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -509,8 +509,10 @@ function parseWhatsApp(raw){
  const ordered=catalogue().filter(managerPackAllowed).map(p=>{
   const volume=String(p.size||'').match(/(\d+(?:[.,]\d+)?)\s*(ml|l|m)\b/i);
   const volumeText=volume?volume[1]+' '+volume[2].toLowerCase():'';
-  const baseFinds=[formatLabel(p),p.name,...p.keywords,p.size+' '+p.name,p.name+' '+p.size,
-   volumeText&&p.name+' '+volumeText,volumeText&&volumeText+' '+p.name].filter(Boolean);
+  const baseFinds=p.id==='black-bag-single'
+   ? ['single black bag','loose black bag','individual black bag','single refuse bag','loose refuse bag','single bin bag','individual bin bag','black refuse bag single','black refuse bag loose']
+   : [formatLabel(p),p.name,...p.keywords,p.size+' '+p.name,p.name+' '+p.size,
+      volumeText&&p.name+' '+volumeText,volumeText&&volumeText+' '+p.name].filter(Boolean);
   return {...p,finds:[...new Set(baseFinds.flatMap(wordForms))],
    aliases:[...(p.nicknames||[]),...(builtInAliases[p.id]||[])].flatMap(wordForms)};
  });
