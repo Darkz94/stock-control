@@ -91,7 +91,7 @@ function product(id){
 const catalogue=()=>[...PRODUCTS,...(data.settings.customProducts||[])].map(item=>product(item.id));
 // Bump this whenever catalogue artwork changes so an installed app cannot
 // keep displaying an older, partially-cleaned image from its service worker.
-const ASSET_VERSION='50';
+const ASSET_VERSION='51';
 const COLOURED_PHOTOS = new Set(['bleach-5l', 'selective-20l', 'selective-5l', 'non-selective-20l', 'non-selective-1l', 'all-purpose-cleaner-20l', 'all-purpose-cleaner-5l', 'tile-cleaner-20l', 'tile-cleaner-5l', 'dish-washing-liquid-20l', 'dish-washing-liquid-5l', 'hand-soap-20l', 'hand-soap-5l']);
 const REFRESHED_PHOTOS = new Set(['toilet-paper', 'black-bags', 'rake', 'broom', 'mop', 'broom-sticks']);
 function canCustomizeProductImage(item){return !!item&&/\b(?:container|bucket|bottle)\b/i.test(item.size||'')}
@@ -99,7 +99,7 @@ function validImageColour(value){return /^#[0-9a-f]{6}$/i.test(String(value||'')
 function defaultImageShape(item){const size=String(item?.size||'').toLowerCase();if(/\bbottle\b/.test(size)){const ml=size.match(/(\d+(?:[.,]\d+)?)\s*ml\b/);return ml&&Number(ml[1].replace(',','.'))<=500?'bottle-500ml':'bottle-1l'}const kind=/\bbucket\b/.test(size)?'bucket':'container',match=size.match(/(\d+(?:[.,]\d+)?)\s*l\b/),litres=match?Number(match[1].replace(',','.')):0;return `${kind}-${litres&&litres<=5?'small':'large'}`}
 function imagePackText(size){const match=String(size||'').match(/\b\d+(?:[.,]\d+)?\s*(?:L|ML|KG|G|M)\b/i);return (match?match[0]:String(size||'')).replace(',', '.').toUpperCase()}
 function wrapCanvasText(ctx,text,maxWidth){const words=String(text||'').toUpperCase().split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(!line||ctx.measureText(next).width<=maxWidth){line=next;continue}lines.push(line);line=word}if(line)lines.push(line);return lines.length?lines:['PRODUCT']}
-function customImageNameLines(ctx,name,shape,maxWidth){const words=String(name||'PRODUCT').normalize('NFKC').trim().split(/[\s\u200b]+/u).filter(Boolean).map(word=>word.toUpperCase());return words.length?words:['PRODUCT']}
+function customImageNameLines(ctx,name,shape,maxWidth){return String(name||'PRODUCT').normalize('NFKC').split(/\r?\n/).flatMap(paragraph=>{const words=paragraph.trim().split(/[\s\u200b]+/u).filter(Boolean).map(word=>word.toUpperCase()),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(!line||!ctx||ctx.measureText(next).width<=maxWidth){line=next;continue}lines.push(line);line=word}if(line)lines.push(line);return lines}).filter(Boolean)}
 const CUSTOM_IMAGE_TEMPLATES={
  'container-small':'custom-template-container-small.webp',
  'container-large':'custom-template-container-large.webp',
@@ -125,9 +125,9 @@ function renderCustomProductImage(item,config={}){
     ctx.putImageData(pixels,0,0);
    }catch(_){/* A restrictive browser may skip recolouring but still keeps the approved template. */}
    const profile=shape==='bottle-500ml'?{cx:.5,cy:.59,max:.3,height:.38,size:18,lines:4}:shape==='bottle-1l'?{cx:.5,cy:.58,max:.3,height:.38,size:18,lines:4}:shape==='container-large'?{cx:.5,cy:.56,max:.54,height:.36,size:20,lines:4}:shape==='container-small'?{cx:.5,cy:.55,max:.54,height:.36,size:19,lines:4}:shape==='bucket-small'?{cx:.5,cy:.57,max:.5,height:.27,size:19,lines:4}:{cx:.5,cy:.58,max:.5,height:.3,size:20,lines:4};
-   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=profile.size,nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;
+   const maxWidth=drawW*profile.max,maxHeight=drawH*profile.height,packText=imagePackText(item.size),nameSpacing=shape.startsWith('bottle')?1.5:1.3;let fontSize=Math.min(100,Math.max(20,Number(config.fontSize)||profile.size)),nameLines=[],nameLineHeight=0,packFontSize=0,packLineHeight=0,totalHeight=0;const labelText=String(config.labelText||item.name||'PRODUCT').trim()||'PRODUCT';
    for(;fontSize>=12;fontSize--){
-    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,item.name,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(9,Math.round(fontSize*1.25));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
+    ctx.font=`800 ${fontSize}px Inter,Arial,sans-serif`;nameLines=customImageNameLines(ctx,labelText,shape,maxWidth);nameLineHeight=fontSize*nameSpacing;packFontSize=Math.max(14,Math.round(Math.min(fontSize*1.25,profile.size*1.6)));packLineHeight=packFontSize*1.2;ctx.font=`900 ${packFontSize}px Inter,Arial,sans-serif`;
     const namesFit=nameLines.length<=profile.lines;totalHeight=nameLines.length*nameLineHeight+packLineHeight;if(namesFit&&totalHeight<=maxHeight)break;
    }
    if(fontSize<12)fontSize=12;
@@ -147,7 +147,7 @@ const img=id=>{
  return /^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(item.photo||'')?item.photo:'./assets/'+item.img+'?v='+ASSET_VERSION;
 };
 function customImageData(p){return p?.imageCustomization&&canCustomizeProductImage(p)?` data-custom-image-id="${esc(p.id)}"`:''}
-function hydrateCustomProductImages(){document.querySelectorAll('[data-custom-image-id]').forEach(node=>{const item=product(node.dataset.customImageId);if(!item?.imageCustomization||!canCustomizeProductImage(item))return;renderCustomProductImage(item,item.imageCustomization).then(src=>{if(node.isConnected&&src)node.src=src}).catch(()=>{});});}
+function hydrateCustomProductImages(root=document){root.querySelectorAll('[data-custom-image-id]').forEach(node=>{const item=product(node.dataset.customImageId);if(!item?.imageCustomization||!canCustomizeProductImage(item))return;const token=String(Number(node.dataset.customImageToken||0)+1);node.dataset.customImageToken=token;renderCustomProductImage(item,item.imageCustomization).then(src=>{if(node.isConnected&&node.dataset.customImageToken===token&&src)node.src=src}).catch(()=>{});});}
 const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 const dateFmt=iso=>new Date(iso).toLocaleString('en-ZA',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const qty=id=>Number(data.counts[id]||0);
@@ -270,6 +270,8 @@ function editProduct(id){
   <div class="form-grid image-customizer-fields">
    <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small" ${imageShape==='container-small'?'selected':''}>Small container</option><option value="container-large" ${imageShape==='container-large'?'selected':''}>Large container</option><option value="bucket-small" ${imageShape==='bucket-small'?'selected':''}>Small bucket</option><option value="bucket-large" ${imageShape==='bucket-large'?'selected':''}>Large bucket</option><option value="bottle-1l" ${imageShape==='bottle-1l'?'selected':''}>1 L bottle</option><option value="bottle-500ml" ${imageShape==='bottle-500ml'?'selected':''}>500 ml bottle</option></select></div>
    <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="${esc(validImageColour(custom.colour||productColour(item.id)||'#2c8061'))}"></div>
+   <div class="field"><label for="product-image-label">Label wording</label><textarea id="product-image-label" maxlength="90" placeholder="Leave blank to use product name">${esc(custom.labelText||'')}</textarea><small>Use Enter to choose line breaks. The pack size is printed separately.</small></div>
+   <div class="field"><label for="product-image-font-size">Label wording size · <span id="product-image-font-size-value">${Math.min(100,Math.max(20,Number(custom.fontSize)||20))} px</span></label><input id="product-image-font-size" type="range" min="20" max="100" step="1" value="${Math.min(100,Math.max(20,Number(custom.fontSize)||20))}"><small>Words wrap to fit the label; pack size remains readable.</small></div>
   </div>
   <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the customised product image">
  </fieldset>`:'';
@@ -298,14 +300,15 @@ function updateCustomImagePreview(form){
  const preview=form.querySelector('#product-custom-image-preview');
  const enabled=form.querySelector('#product-custom-image-enabled');
  const shape=form.querySelector('#product-image-shape');
- const colour=form.querySelector('#product-image-colour');
+ const colour=form.querySelector('#product-image-colour'),label=form.querySelector('#product-image-label'),font=form.querySelector('#product-image-font-size'),fontValue=form.querySelector('#product-image-font-size-value');
  if(!preview||!shape||!colour)return;
  const item=PRODUCTS.find(entry=>entry.id===form.dataset.id)||data.settings.customProducts?.find(entry=>entry.id===form.dataset.id)||{id:form.dataset.id||'new-product',name:'New product',size:'5 L container'};
  const current={...item,name:form.querySelector('#product-name')?.value.trim()||item.name,size:form.querySelector('#product-size')?.value.trim()||item.size};
  const renderToken=String(Number(preview.dataset.renderToken||0)+1);preview.dataset.renderToken=renderToken;preview.src=customTemplateSource(current,{shape:shape.value,colour:colour.value});
- renderCustomProductImage(current,{shape:shape.value,colour:colour.value}).then(src=>{if(preview.isConnected&&preview.dataset.renderToken===renderToken&&src)preview.src=src}).catch(()=>{});
+ renderCustomProductImage(current,{shape:shape.value,colour:colour.value,labelText:label?.value||current.name,fontSize:Number(font?.value)||20}).then(src=>{if(preview.isConnected&&preview.dataset.renderToken===renderToken&&src)preview.src=src}).catch(()=>{});
+ if(fontValue&&font)fontValue.textContent=`${font.value} px`;
  preview.classList.toggle('is-disabled',!!enabled&&!enabled.checked);
- shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;
+ shape.disabled=!!enabled&&!enabled.checked;colour.disabled=!!enabled&&!enabled.checked;if(label)label.disabled=!!enabled&&!enabled.checked;if(font)font.disabled=!!enabled&&!enabled.checked;
 }
 
 function addProduct(){
@@ -325,6 +328,8 @@ function addProduct(){
    <div class="form-grid image-customizer-fields">
     <div class="field"><label for="product-image-shape">Image shape and size</label><select id="product-image-shape"><option value="container-small">Small container</option><option value="container-large">Large container</option><option value="bucket-small">Small bucket</option><option value="bucket-large">Large bucket</option><option value="bottle-1l">1 L bottle</option><option value="bottle-500ml">500 ml bottle</option></select></div>
     <div class="field"><label for="product-image-colour">Accent colour</label><input id="product-image-colour" type="color" value="#2c8061"></div>
+   <div class="field"><label for="product-image-label">Label wording</label><textarea id="product-image-label" maxlength="90" placeholder="Leave blank to use product name"></textarea><small>Use Enter to choose line breaks. The pack size is printed separately.</small></div>
+   <div class="field"><label for="product-image-font-size">Label wording size · <span id="product-image-font-size-value">20 px</span></label><input id="product-image-font-size" type="range" min="20" max="100" step="1" value="20"><small>Words wrap to fit the label; pack size remains readable.</small></div>
    </div>
    <img id="product-custom-image-preview" class="product-custom-preview" alt="Live preview of the new product image">
   </fieldset>
@@ -349,7 +354,7 @@ async function saveNewProduct(form){
  const nicknames=new Map();
  for(const line of field('nicknames').value.split('\n')){const nickname=line.trim(),key=normaliseOrderText(nickname);if(nickname&&!/[a-z]/.test(key)){notify('Each nickname needs at least one letter.',true);return}if(key&&!nicknames.has(key))nicknames.set(key,nickname)}
  const id=newProductId(name,size),file=field('photo').files[0],customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
- const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value)}:null;
+ const imageCustomization=customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:'container-small',colour:validImageColour(form.querySelector('#product-image-colour')?.value),labelText:form.querySelector('#product-image-label')?.value.trim()||name,fontSize:Math.min(100,Math.max(20,Number(form.querySelector('#product-image-font-size')?.value)||20))}:null;
  let photo='';form.inert=true;
  try{
   if(imageCustomization)photo=await renderCustomProductImage({id,name,size},imageCustomization);
@@ -399,7 +404,7 @@ async function saveProduct(form){
  const isCustomProduct=!PRODUCTS.some(entry=>entry.id===item.id);
  const customEnabled=!!form.querySelector('#product-custom-image-enabled')?.checked;
  const customColour=validImageColour(form.querySelector('#product-image-colour')?.value||productColour(item.id)||'#2c8061');
-  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour}:null;
+  const imageCustomization=canCustomizeProductImage(item)&&customEnabled?{shape:CUSTOM_IMAGE_TEMPLATES[form.querySelector('#product-image-shape')?.value]?form.querySelector('#product-image-shape').value:defaultImageShape(item),colour:customColour,labelText:form.querySelector('#product-image-label')?.value.trim()||name,fontSize:Math.min(100,Math.max(20,Number(form.querySelector('#product-image-font-size')?.value)||20))}:null;
  let photo=form.querySelector('#product-reset-photo')?.checked?'':item.photo||'';
  form.inert=true;
  try{
@@ -448,6 +453,7 @@ function openProductPicker(target,conversion=false){
  const overlay=document.createElement('div');overlay.className='product-picker-shade';overlay.dataset.productPickerOverlay='true';overlay.dataset.target=target;overlay.dataset.conversion=conversion?'true':'false';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Choose product');
  overlay.innerHTML=`<div class="product-picker-panel"><div class="product-picker-header"><div><p class="eyebrow">PRODUCT SELECTION</p><h2>Choose a product</h2></div><button type="button" class="close-btn" data-action="close-product-picker" aria-label="Close">×</button></div><input class="product-picker-search" data-product-picker-search type="search" placeholder="Search name, pack size or nickname" autocomplete="off" aria-label="Search products"><div class="product-picker-categories">${categories.map(category=>`<button type="button" class="product-picker-category ${category==='All products'?'active':''}" data-picker-category="${esc(category)}">${esc(category)}</button>`).join('')}</div><div class="product-picker-results" data-product-picker-results>${productPickerItems(target,'','All products',conversion)}</div></div>`;
  document.querySelector('.modal')?.appendChild(overlay);
+ hydrateCustomProductImages(overlay);
  overlay.querySelector('.product-picker-search')?.focus();
 }
 function selectProductPicker(target,id,conversion=false){
@@ -455,6 +461,7 @@ function selectProductPicker(target,id,conversion=false){
  field.value=id;
  const p=product(id),button=field.parentElement.querySelector('.product-picker-trigger');
  if(button)button.innerHTML=pickerContent(p,conversion)+'<span class="product-picker-chevron" aria-hidden="true">⌄</span>';
+ if(button)hydrateCustomProductImages(button);
  document.querySelector('[data-product-picker-overlay]')?.remove();
  if(target==='stock-product'){const current=document.querySelector('#stock-current');if(current)current.textContent=`${qty(p.id)} ${p.unit}`;}
  if(target==='transfer-type'){const c=CONVERSIONS.find(item=>item.source===id),preview=document.querySelector('#transfer-preview');if(c&&preview)preview.textContent=`${qty(c.source)} available · 1 large container becomes ${c.ratio} smaller containers`;}
@@ -794,7 +801,7 @@ document.addEventListener('click',e=>{
  const target=overlay?.dataset.target;
  const conversion=overlay?.dataset.conversion==='true';
  const search=overlay?.querySelector('[data-product-picker-search]')?.value||'';
- if(results&&target)results.innerHTML=productPickerItems(target,search,category.dataset.pickerCategory,conversion);
+ if(results&&target){results.innerHTML=productPickerItems(target,search,category.dataset.pickerCategory,conversion);hydrateCustomProductImages(results);}
 });
 document.addEventListener('paste',e=>{if(e.target.id!=='quick-paste-message')return;const image=[...(e.clipboardData?.files||[])].find(file=>file.type.startsWith('image/'));if(image){e.preventDefault();captureOrderScreenshot(image);return}const raw=e.clipboardData?.getData('text/plain');if(!raw?.trim())return;e.preventDefault();e.target.value=raw;capturePastedOrder(raw);});
 document.addEventListener('input',e=>{if(e.target.id==='quick-paste-message'&&e.inputType==='insertFromPaste'&&e.target.value.trim()){capturePastedOrder(e.target.value);return}if(e.target.id==='inventory-search'){const start=e.target.selectionStart;ui.search=e.target.value;render();let input=document.querySelector('#inventory-search');input.focus();input.setSelectionRange(start,start)}});
@@ -803,11 +810,11 @@ document.addEventListener('input',e=>{
  if(!e.target.matches('[data-product-picker-search]'))return;
  const overlay=e.target.closest('[data-product-picker-overlay]');
  const results=overlay?.querySelector('[data-product-picker-results]');
- if(results)results.innerHTML=productPickerItems(overlay.dataset.target,e.target.value,overlay.querySelector('.product-picker-category.active')?.dataset.pickerCategory||'All products',overlay.dataset.conversion==='true');
+ if(results){results.innerHTML=productPickerItems(overlay.dataset.target,e.target.value,overlay.querySelector('.product-picker-category.active')?.dataset.pickerCategory||'All products',overlay.dataset.conversion==='true');hydrateCustomProductImages(results);}
 });
 document.addEventListener('input',e=>{
  const form=e.target.closest('#product-form,#new-product-form');
- if(form&&['product-name','product-size','product-image-colour'].includes(e.target.id))updateCustomImagePreview(form);
+ if(form&&['product-name','product-size','product-image-colour','product-image-label','product-image-font-size'].includes(e.target.id))updateCustomImagePreview(form);
 });
 document.addEventListener('change',e=>{
  if(e.target.classList.contains('order-product')){
@@ -820,7 +827,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='stock-product'){let p=product(e.target.value);document.querySelector('#stock-current').textContent=`${qty(p.id)} ${p.unit}`;}
  if(e.target.id==='conversion-source'||e.target.id==='conversion-target'){const source=product(document.querySelector('#conversion-source')?.value),target=product(document.querySelector('#conversion-target')?.value),preview=document.querySelector('#conversion-rule-preview');if(preview&&source&&target)preview.textContent=`1 ${source.unit} (${source.size}) → ${document.querySelector('#conversion-ratio')?.value||1} ${target.unit} (${target.size})`;}
  const productForm=e.target.closest('#product-form,#new-product-form');
- if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour'].includes(e.target.id))updateCustomImagePreview(productForm);
+ if(productForm&&['product-custom-image-enabled','product-image-shape','product-image-colour','product-image-font-size'].includes(e.target.id))updateCustomImagePreview(productForm);
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='product-form'){e.preventDefault();await saveProduct(e.target);return;}
